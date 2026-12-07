@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Getting Started with Data Quality</title>
+  <style>
+    :root {
+      --bg: #f8f9fa;
+      --card: #fff;
+      --text: #1a1a1a;
+      --text-muted: #555;
+      --accent: #0d6efd;
+      --border: #dee2e6;
+      --code-bg: #e9ecef;
+      --table-stripe: #f1f3f5;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      line-height: 1.6;
+      color: var(--text);
+      background: var(--bg);
+      margin: 0;
+      padding: 2rem 1rem;
+    }
+    .container {
+      max-width: 800px;
+      margin: 0 auto;
+      background: var(--card);
+      padding: 2.5rem 3rem;
+      border-radius: 8px;
+      box-shadow: 0 1px 3px rgba(0,0,0,.08);
+    }
+    h1 {
+      font-size: 1.75rem;
+      font-weight: 600;
+      margin-top: 0;
+      margin-bottom: 1.5rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 2px solid var(--accent);
+      color: var(--text);
+    }
+    h2 {
+      font-size: 1.35rem;
+      font-weight: 600;
+      margin-top: 2rem;
+      margin-bottom: 0.75rem;
+      color: var(--text);
+    }
+    h3 {
+      font-size: 1.15rem;
+      font-weight: 600;
+      margin-top: 1.5rem;
+      margin-bottom: 0.5rem;
+      color: var(--text);
+    }
+    h4, h5, h6 {
+      font-size: 1rem;
+      font-weight: 600;
+      margin-top: 1.25rem;
+      margin-bottom: 0.5rem;
+    }
+    p {
+      margin: 0 0 1rem;
+      color: var(--text);
+    }
+    a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+    a:hover {
+      text-decoration: underline;
+    }
+    ul, ol {
+      margin: 0 0 1rem;
+      padding-left: 1.5rem;
+    }
+    li {
+      margin-bottom: 0.35rem;
+    }
+    code {
+      font-family: "Consolas", "Monaco", monospace;
+      font-size: 0.9em;
+      background: var(--code-bg);
+      padding: 0.15em 0.4em;
+      border-radius: 4px;
+    }
+    pre {
+      background: var(--code-bg);
+      padding: 1rem 1.25rem;
+      border-radius: 6px;
+      overflow-x: auto;
+      margin: 1rem 0;
+      border: 1px solid var(--border);
+    }
+    pre code {
+      background: none;
+      padding: 0;
+      font-size: 0.85rem;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0;
+      font-size: 0.95rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.6rem 0.75rem;
+      text-align: left;
+    }
+    th {
+      background: var(--table-stripe);
+      font-weight: 600;
+    }
+    tr:nth-child(even) { background: var(--table-stripe); }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.5rem 0 0.5rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: var(--table-stripe);
+      color: var(--text-muted);
+    }
+    .mermaid {
+      margin: 1rem 0;
+      min-height: 120px;
+      text-align: center;
+    }
+    .mermaid svg {
+      max-width: 100%;
+      min-width: 280px;
+      height: auto;
+    }
+  </style>
+  
+</head>
+<body>
+  <div class="container">
+    <h1>Getting Started with UDQT</h1>
+<p>Run validations, generate suggestions, and build data quality reports<br />
+from PySpark DataFrames.</p>
+<h2>Installation</h2>
+<p>This version requires Spark / PySpark 3.5 or later and a compatible<br />
+Python and Java environment.</p>
+<p>From the project root:</p>
+<pre><code class="language-bash">pip install -e .
+</code></pre>
+<p>If the project configuration does not declare PySpark as a dependency,<br />
+install it separately:</p>
+<pre><code class="language-bash">pip install &quot;pyspark&gt;=3.5&quot;
+</code></pre>
+<p>In a managed Spark environment, use the environment's compatible Spark<br />
+installation rather than installing a conflicting version.</p>
+<p>If you do not have a <code>pyproject.toml</code> or <code>setup.py</code>, add the project root<br />
+to <code>PYTHONPATH</code> or run your Python entry point from the project root so<br />
+<code>import data_quality</code> resolves.</p>
+<h2>Create or Reuse a Spark Session</h2>
+<p>For a standalone local script:</p>
+<pre><code class="language-python">from pyspark.sql import SparkSession
+
+spark = (
+    SparkSession.builder
+    .master(&quot;local[1]&quot;)
+    .appName(&quot;DataQualityGettingStarted&quot;)
+    .config(&quot;spark.sql.session.timeZone&quot;, &quot;UTC&quot;)
+    .getOrCreate()
+)
+</code></pre>
+<p>In a Spark notebook or managed environment, reuse the session provided<br />
+by that environment.</p>
+<p>The library does not create or stop Spark sessions automatically.</p>
+<h2>First Example: Basic Validations</h2>
+<pre><code class="language-python">from data_quality import DataQualityChecker
+
+df = spark.createDataFrame(
+    [
+        (1, &quot;active&quot;, 85),
+        (2, &quot;inactive&quot;, 92),
+        (3, &quot;active&quot;, 78),
+        (4, &quot;active&quot;, 95),
+        (5, &quot;pending&quot;, 88),
+    ],
+    schema=&quot;id long, status string, score long&quot;,
+)
+
+checker = DataQualityChecker(
+    df,
+    dataset_name=&quot;My Dataset&quot;,
+    critical_columns=[&quot;id&quot;],
+)
+
+checker.expect_column_values_to_not_be_null(&quot;id&quot;)
+checker.expect_column_values_to_be_unique(&quot;id&quot;)
+checker.expect_column_values_to_be_in_set(
+    &quot;status&quot;,
+    allowed_values=[&quot;active&quot;, &quot;inactive&quot;, &quot;pending&quot;],
+)
+checker.expect_column_values_to_be_in_range(
+    &quot;score&quot;,
+    min_val=0,
+    max_val=100,
+)
+
+# Return a PySpark DataFrame with one row per executed check.
+results_df = checker.get_results()
+
+results_df.select(
+    &quot;column&quot;,
+    &quot;rule&quot;,
+    &quot;success_rate&quot;,
+    &quot;dimension&quot;,
+).show(truncate=False)
+
+# Return a Python dictionary containing the comprehensive report.
+report = checker.get_comprehensive_results(
+    title=&quot;My Quality Report&quot;
+)
+
+print(report[&quot;key_metrics&quot;])
+print(
+    &quot;Overall health:&quot;,
+    report[&quot;key_metrics&quot;][&quot;overall_health_score&quot;],
+)
+print(
+    &quot;Dimension scores:&quot;,
+    report[&quot;key_metrics&quot;][&quot;per_dimension_scores&quot;],
+)
+</code></pre>
+<p>The four checks in this example should each report a 100% success rate.</p>
+<p>Calling another expectation appends to the checker's existing results.<br />
+Create a new checker when you want a separate validation run.</p>
+<h2>Load Your Own CSV</h2>
+<p>Replace the inline dataset with a Spark CSV read:</p>
+<pre><code class="language-python">df = (
+    spark.read
+    .option(&quot;header&quot;, True)
+    .schema(&quot;id long, status string, score long&quot;)
+    .csv(&quot;data/your_data.csv&quot;)
+)
+
+checker = DataQualityChecker(
+    df,
+    dataset_name=&quot;CSV Dataset&quot;,
+)
+</code></pre>
+<p>The input path must be readable by your Spark environment.</p>
+<p>You can also use the package helper:</p>
+<pre><code class="language-python">from data_quality import load_dataframe
+
+df = load_dataframe(
+    &quot;data/your_data.csv&quot;,
+    spark=spark,
+    schema=&quot;id long, status string, score long&quot;,
+)
+</code></pre>
+<p>Without an explicit schema, this helper defaults to <code>header=True</code> and<br />
+<code>inferSchema=True</code>. Its reader options use Spark CSV semantics, not<br />
+pandas <code>read_csv</code> arguments.</p>
+<h2>Auto-Generate Validations</h2>
+<p>Analyze your data and inspect suggested rules before applying them:</p>
+<pre><code class="language-python">checker = DataQualityChecker(
+    df,
+    dataset_name=&quot;Suggestions Demo&quot;,
+)
+
+suggestions = checker.generate_suggestions()
+
+for suggestion in suggestions:
+    print(
+        f&quot;{suggestion['column']}: &quot;
+        f&quot;{suggestion['method']} &quot;
+        f&quot;(confidence: {suggestion['confidence']:.2f})&quot;
+    )
+
+# Attempt only suggestions with confidence &gt;= 0.8.
+applied_count = checker.apply_suggestions(
+    suggestions,
+    auto_apply=False,
+)
+
+print(&quot;Suggestions successfully applied:&quot;, applied_count)
+
+checker.get_results().select(
+    &quot;column&quot;,
+    &quot;rule&quot;,
+    &quot;success_rate&quot;,
+).show(truncate=False)
+</code></pre>
+<p>Important distinctions:</p>
+<ul>
+<li><code>generate_suggestions()</code> does not execute the suggested validations.</li>
+<li><code>apply_suggestions(..., auto_apply=False)</code> applies suggestions with<br />
+  confidence of at least 0.8.</li>
+<li><code>apply_suggestions(..., auto_apply=True)</code> attempts all supplied<br />
+  suggestions, regardless of confidence.</li>
+<li>Suggestions are inferred from observed data, not business requirements.<br />
+  Review them before using them in production.</li>
+</ul>
+<p>To generate and apply suggestions in one call:</p>
+<pre><code class="language-python">outcome = checker.suggest_and_apply(
+    auto_apply=False,
+)
+
+print(outcome[&quot;applied_count&quot;])
+print(outcome[&quot;applied_suggestions&quot;])
+</code></pre>
+<p>This executes additional checks and appends their results.</p>
+<h2>JSON Configuration</h2>
+<p>Define validations as a Python dictionary and execute them in one call:</p>
+<pre><code class="language-python">rules = {
+    &quot;expect_column_values_to_not_be_null&quot;: [
+        {&quot;column&quot;: &quot;id&quot;},
+    ],
+    &quot;expect_column_values_to_be_unique&quot;: [
+        {&quot;column&quot;: &quot;id&quot;},
+    ],
+    &quot;expect_column_values_to_be_in_set&quot;: [
+        {
+            &quot;column&quot;: &quot;status&quot;,
+            &quot;allowed_values&quot;: [&quot;active&quot;, &quot;inactive&quot;, &quot;pending&quot;],
+        },
+    ],
+}
+
+checker = DataQualityChecker(
+    df,
+    dataset_name=&quot;Configured Validations&quot;,
+)
+
+checker.run_rules_from_json(rules)
+
+checker.get_results().show(truncate=False)
+</code></pre>
+<p>Despite its name, <code>run_rules_from_json()</code> accepts a dictionary, not a<br />
+serialized JSON string.</p>
+<p>If you load rules from JSON text, parse it first:</p>
+<pre><code class="language-python">import json
+
+rules = json.loads(json_text)
+checker.run_rules_from_json(rules)
+</code></pre>
+<p>Here, <code>json_text</code> must contain your serialized rule configuration.</p>
+<h2>Export Report History</h2>
+<pre><code class="language-python">checker.save_comprehensive_results_to_csv(
+    title=&quot;My Quality Report&quot;,
+    csv_filename=&quot;data_quality_history.csv&quot;,
+    include_field_summary=True,
+)
+</code></pre>
+<p>This appends small report summaries to two driver-local files:</p>
+<pre><code class="language-text">data_quality_history.csv
+data_quality_history_field_details.csv
+</code></pre>
+<p>Use a path accessible to the Python process running the Spark driver.<br />
+These helpers write single files using Python; they do not produce<br />
+distributed Spark CSV output directories.</p>
+<p>Existing history files must have matching headers. If the report fields<br />
+change, use a new file or migrate the existing header. Concurrent writes<br />
+to the same history file are not coordinated.</p>
+<h2>Understand the Return Types</h2>
+<table>
+<thead>
+<tr>
+<th>Call or attribute</th>
+<th>Return type</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>checker.results</code></td>
+<td>Python list of rule-result dictionaries</td>
+</tr>
+<tr>
+<td><code>checker.get_results()</code></td>
+<td>PySpark DataFrame</td>
+</tr>
+<tr>
+<td><code>checker.get_comprehensive_results()</code></td>
+<td>Python dictionary</td>
+</tr>
+<tr>
+<td><code>checker.generate_suggestions()</code></td>
+<td>Python list of suggestion dictionaries</td>
+</tr>
+<tr>
+<td><code>checker.get_similarity_summary_table()</code></td>
+<td>PySpark DataFrame</td>
+</tr>
+<tr>
+<td><code>checker.get_detailed_similarity_comparisons(...)</code></td>
+<td>PySpark DataFrame</td>
+</tr>
+</tbody>
+</table>
+<p>In <code>get_results()</code>, the <code>details</code> column contains JSON text.<br />
+In the original <code>checker.results</code> list, details remain Python objects;<br />
+similarity analysis may retain a distributed comparison DataFrame there.</p>
+<p>Comprehensive reports replace live comparison DataFrames with descriptive<br />
+metadata rather than collecting their rows.</p>
+<h2>Dates and Missing Values</h2>
+<p>Use a consistent Spark session timezone throughout your pipeline.</p>
+<p>The migrated checks normalize floating-point NaN to null. Missing-value<br />
+handling otherwise depends on the rule:</p>
+<ul>
+<li>Single-column uniqueness excludes missing values.</li>
+<li>Multi-column uniqueness includes missing-value combinations.</li>
+<li>Single-column regex checks exclude nulls and blank strings.</li>
+<li>Date-range checks exclude missing or unparseable dates.</li>
+<li>Recency checks count missing or unparseable dates as failures.</li>
+</ul>
+<p>Date parsing follows Spark's timestamp rules. For date-specific<br />
+suggestions, use date or timestamp columns rather than unparsed strings.</p>
+<h2>Finish a Standalone Script</h2>
+<p>If your standalone script created and owns the Spark session, stop it<br />
+when finished:</p>
+<pre><code class="language-python">spark.stop()
+</code></pre>
+<p>Do not stop a shared notebook or platform-managed session unless you<br />
+intend to end it.</p>
+<h2>Next Steps</h2>
+<ul>
+<li>Run <code>python examples.py</code> from the project root for examples of:</li>
+<li>Single-column and multi-column validations.</li>
+<li>Suggestions and JSON rules.</li>
+<li>Dataset reconciliation and similarity analysis.</li>
+<li>Pipeline comparisons using DataFrames, CSV paths, and multiple snapshots.</li>
+<li>In an existing Spark notebook:</li>
+</ul>
+<p>```python<br />
+  from examples import run_examples</p>
+<p>run_examples(spark)<br />
+  ```</p>
+<p>The temporary CSV section is intended for local execution. For a remote<br />
+  cluster, adapt it to use storage accessible to that cluster.</p>
+<ul>
+<li>Read the <a href="USAGE.md">full usage reference</a>.</li>
+<li>Review the <a href="ARCHITECTURE.md">architecture</a>.</li>
+<li>Consult the <a href="VALIDATIONS_AND_DIMENSIONS.md">validations and dimensions reference</a>.</li>
+</ul>
+  </div>
+  
+</body>
+</html>

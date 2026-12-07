@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Data Quality — Pipeline integration</title>
+  <style>
+    :root {
+      --bg: #f8f9fa;
+      --card: #fff;
+      --text: #1a1a1a;
+      --text-muted: #555;
+      --accent: #0d6efd;
+      --border: #dee2e6;
+      --code-bg: #e9ecef;
+      --table-stripe: #f1f3f5;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      line-height: 1.6;
+      color: var(--text);
+      background: var(--bg);
+      margin: 0;
+      padding: 2rem 1rem;
+    }
+    .container {
+      max-width: 800px;
+      margin: 0 auto;
+      background: var(--card);
+      padding: 2.5rem 3rem;
+      border-radius: 8px;
+      box-shadow: 0 1px 3px rgba(0,0,0,.08);
+    }
+    h1 {
+      font-size: 1.75rem;
+      font-weight: 600;
+      margin-top: 0;
+      margin-bottom: 1.5rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 2px solid var(--accent);
+      color: var(--text);
+    }
+    h2 {
+      font-size: 1.35rem;
+      font-weight: 600;
+      margin-top: 2rem;
+      margin-bottom: 0.75rem;
+      color: var(--text);
+    }
+    h3 {
+      font-size: 1.15rem;
+      font-weight: 600;
+      margin-top: 1.5rem;
+      margin-bottom: 0.5rem;
+      color: var(--text);
+    }
+    h4, h5, h6 {
+      font-size: 1rem;
+      font-weight: 600;
+      margin-top: 1.25rem;
+      margin-bottom: 0.5rem;
+    }
+    p {
+      margin: 0 0 1rem;
+      color: var(--text);
+    }
+    a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+    a:hover {
+      text-decoration: underline;
+    }
+    ul, ol {
+      margin: 0 0 1rem;
+      padding-left: 1.5rem;
+    }
+    li {
+      margin-bottom: 0.35rem;
+    }
+    code {
+      font-family: "Consolas", "Monaco", monospace;
+      font-size: 0.9em;
+      background: var(--code-bg);
+      padding: 0.15em 0.4em;
+      border-radius: 4px;
+    }
+    pre {
+      background: var(--code-bg);
+      padding: 1rem 1.25rem;
+      border-radius: 6px;
+      overflow-x: auto;
+      margin: 1rem 0;
+      border: 1px solid var(--border);
+    }
+    pre code {
+      background: none;
+      padding: 0;
+      font-size: 0.85rem;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0;
+      font-size: 0.95rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.6rem 0.75rem;
+      text-align: left;
+    }
+    th {
+      background: var(--table-stripe);
+      font-weight: 600;
+    }
+    tr:nth-child(even) { background: var(--table-stripe); }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.5rem 0 0.5rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: var(--table-stripe);
+      color: var(--text-muted);
+    }
+    .mermaid {
+      margin: 1rem 0;
+      min-height: 120px;
+      text-align: center;
+    }
+    .mermaid svg {
+      max-width: 100%;
+      min-width: 280px;
+      height: auto;
+    }
+  </style>
+  
+</head>
+<body>
+  <div class="container">
+    <h2>Pipeline integration</h2>
+<p>Compare a current dataset to a baseline and evaluate schema, volume,<br />
+staleness, and absolute health thresholds.</p>
+<p>Your orchestration layer decides whether to alert, stop ingestion, or<br />
+continue. These helpers return decisions and details; they do not send<br />
+alerts or terminate jobs.</p>
+<p>This section is also used by <code>get_pipeline_markdown()</code> and<br />
+<code>get_pipeline_html()</code>.</p>
+<h3>Core Helpers</h3>
+<table>
+<thead>
+<tr>
+<th>Helper</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>compare_schema(df_baseline, df_current, check_dtypes=False)</code></td>
+<td>Return added/removed columns and optional Spark type changes.</td>
+</tr>
+<tr>
+<td><code>compare_volume(df_baseline, df_current, date_column=None)</code></td>
+<td>Return row counts, percent change, and optional latest-timestamp comparison.</td>
+</tr>
+<tr>
+<td><code>detect_identical_or_stale(df_baseline, df_current, key_column=None, tolerance_pct=0.0)</code></td>
+<td>Detect possible staleness using equal row counts and optional distinct-key overlap.</td>
+</tr>
+<tr>
+<td><code>load_dataframe(source, spark=None, **read_csv_kwargs)</code></td>
+<td>Pass through a Spark DataFrame or load a CSV path using Spark.</td>
+</tr>
+<tr>
+<td><code>compare_snapshots(...)</code></td>
+<td>Run schema/volume/stale checks, execute the same rules, compare reports, and apply thresholds.</td>
+</tr>
+<tr>
+<td><code>compare_snapshots_multi(...)</code></td>
+<td>Compare consecutive snapshots or compare each snapshot against the first.</td>
+</tr>
+</tbody>
+</table>
+<p>Schema comparison reports Spark data types. It does not compare top-level<br />
+field metadata or nullability as separate schema-change categories.</p>
+<h3>Typical Pipeline Call</h3>
+<pre><code class="language-python">from data_quality import compare_snapshots
+from data_quality import expectations as exp
+
+def pipeline_rules(df, results):
+    exp.expect_column_values_to_not_be_null(df, results, &quot;id&quot;)
+    exp.expect_column_values_to_be_unique(df, results, &quot;id&quot;)
+
+result = compare_snapshots(
+    df_baseline,
+    df_current,
+    pipeline_rules,
+    min_overall_health=80,
+    min_per_dimension={&quot;Completeness&quot;: 95},
+    fail_on_volume_drop_pct=-25,
+    fail_on_schema_change=True,
+    schema_check_dtypes=True,
+    date_column=&quot;updated_at&quot;,
+    warn_on_stale=True,
+    stale_key_column=&quot;id&quot;,
+)
+
+if not result[&quot;passed&quot;]:
+    print(result[&quot;warnings&quot;])
+</code></pre>
+<p>Thresholds constrain current scores, not the size of the decline from<br />
+baseline. Baseline-to-current score deltas are available in <code>comparison</code><br />
+but do not independently cause failure.</p>
+<h3>CSV Inputs</h3>
+<pre><code class="language-python">result = compare_snapshots(
+    &quot;baseline.csv&quot;,
+    &quot;current.csv&quot;,
+    pipeline_rules,
+    spark=spark,
+    read_csv_kwargs={
+        &quot;header&quot;: True,
+        &quot;schema&quot;: &quot;id long, updated_at timestamp&quot;,
+    },
+    date_column=&quot;updated_at&quot;,
+    warn_on_stale=False,
+)
+</code></pre>
+<p><code>load_dataframe()</code>:</p>
+<ul>
+<li>Returns an existing Spark DataFrame unchanged.</li>
+<li>Uses an explicit session, an input DataFrame's session where available<br />
+  through the comparison wrapper, or an active session.</li>
+<li>Does not create a session automatically.</li>
+<li>Defaults to <code>header=True</code> and <code>inferSchema=True</code>.</li>
+<li>Uses Spark CSV options, not pandas arguments.</li>
+<li>Passes string paths and URIs directly to Spark.</li>
+</ul>
+<p>Dataset input paths must be readable by Spark. This differs from report<br />
+CSV exports, which use driver-local Python file operations.</p>
+<h3>Volume and No-New-Data Semantics</h3>
+<p>Percent change is:</p>
+<pre><code class="language-text">(current rows - baseline rows) / baseline rows * 100
+</code></pre>
+<p>When baseline has zero rows, the implementation returns <code>0.0</code> rather than<br />
+an infinite or undefined percentage.</p>
+<p>With a date column present on both sides:</p>
+<ul>
+<li>Invalid or missing timestamps are ignored when computing the maximum.</li>
+<li>No valid current timestamp produces <code>no_new_data=True</code>.</li>
+<li>No valid baseline timestamp with a valid current timestamp produces<br />
+<code>False</code>.</li>
+<li>Otherwise, current maximum &lt;= baseline maximum produces <code>True</code>.</li>
+</ul>
+<p>Without a usable date column on both sides, <code>no_new_data</code> is <code>None</code>.</p>
+<p>This is a latest-timestamp heuristic, not proof that new rows did or did<br />
+not arrive.</p>
+<h3>Stale-Data Semantics</h3>
+<p>Stale detection first requires equal dataset row counts.</p>
+<p>With keys, it computes:</p>
+<pre><code class="language-text">distinct complete key intersection / distinct complete key union * 100
+</code></pre>
+<p>An overlap of at least <code>100 - tolerance_pct</code> produces an <code>identical</code> flag<br />
+and a stale warning.</p>
+<p>Without keys, equal row counts produce a possible-staleness warning.</p>
+<p>If neither side has complete keys, a warning is produced without setting<br />
+<code>identical=True</code>.</p>
+<p>The <code>identical</code> flag does not establish full-row equality.</p>
+<p><code>compare_snapshots()</code> uses zero stale-key tolerance. To use another<br />
+tolerance, call <code>detect_identical_or_stale()</code> directly.</p>
+<h3>Threshold Behavior</h3>
+<ul>
+<li>Added/removed columns fail only when <code>fail_on_schema_change=True</code>.</li>
+<li>Type changes are reported when <code>schema_check_dtypes=True</code>, but remain<br />
+  warnings even when <code>fail_on_schema_change=True</code>.</li>
+<li><code>no_new_data=True</code> fails the comparison.</li>
+<li>Volume change strictly below <code>fail_on_volume_drop_pct</code> fails.</li>
+<li>Overall health strictly below <code>min_overall_health</code> fails.</li>
+<li>Present dimension scores below their configured minimum fail.</li>
+<li>Missing dimension scores are skipped, not treated as automatic failures.</li>
+<li>Stale warnings alone do not fail the comparison.</li>
+<li>Report dictionaries containing errors fail the comparison.</li>
+<li>Unexpected exceptions from readers, rules, or Spark operations can<br />
+  propagate rather than becoming a returned warning.</li>
+</ul>
+<h3>Default Thresholds</h3>
+<pre><code class="language-python">from data_quality import DEFAULT_THRESHOLDS
+
+print(DEFAULT_THRESHOLDS)
+</code></pre>
+<p>Current defaults:</p>
+<pre><code class="language-python">{
+    &quot;min_overall_health&quot;: 80,
+    &quot;fail_on_volume_drop_pct&quot;: -25,
+}
+</code></pre>
+<p>Enable them with:</p>
+<pre><code class="language-python">result = compare_snapshots(
+    df_baseline,
+    df_current,
+    pipeline_rules,
+    use_default_thresholds=True,
+)
+</code></pre>
+<p>Defaults only fill arguments that are <code>None</code>. Explicit values are not<br />
+overridden.</p>
+<h3>Multiple Snapshots</h3>
+<pre><code class="language-python">from data_quality import compare_snapshots_multi
+
+result = compare_snapshots_multi(
+    [df_week1, df_week2, df_week3],
+    pipeline_rules,
+    mode=&quot;consecutive&quot;,
+    use_default_thresholds=True,
+    warn_on_stale=False,
+)
+</code></pre>
+<p>Modes:</p>
+<ul>
+<li><code>consecutive</code>: <code>(s0, s1)</code>, <code>(s1, s2)</code>, ...</li>
+<li><code>baseline</code>: <code>(s0, s1)</code>, <code>(s0, s2)</code>, ...</li>
+</ul>
+<p>List order determines chronology; the helper does not sort snapshots.</p>
+<p>Paths are supported with <code>spark=spark</code> and <code>read_csv_kwargs</code>.</p>
+<p>Results contain one entry per pair, annotated with:</p>
+<ul>
+<li><code>baseline_index</code>.</li>
+<li><code>current_index</code>.</li>
+<li><code>baseline_label</code>.</li>
+<li><code>current_label</code>.</li>
+</ul>
+<p>The top-level <code>passed</code> is true only when every pair passes. Warnings are<br />
+prefixed with the corresponding snapshot labels.</p>
+<p>With fewer than two snapshots, the result contains no pairs and<br />
+<code>passed=True</code>.</p>
+<h3>Pipeline Result Dictionary</h3>
+<pre><code class="language-python">{
+    &quot;passed&quot;: True,
+    &quot;warnings&quot;: [],
+    &quot;schema_changes&quot;: {
+        &quot;added&quot;: [],
+        &quot;removed&quot;: [],
+        &quot;type_changes&quot;: [],
+    },
+    &quot;volume&quot;: {
+        &quot;row_count_baseline&quot;: 100,
+        &quot;row_count_current&quot;: 110,
+        &quot;pct_change&quot;: 10.0,
+        &quot;no_new_data&quot;: None,
+    },
+    &quot;stale&quot;: {},
+    &quot;comparison&quot;: {
+        # Overall, per-dimension, and per-rule comparisons.
+    },
+    &quot;below_threshold&quot;: {
+        &quot;overall&quot;: False,
+        &quot;dimensions&quot;: [],
+    },
+}
+</code></pre>
+<p>Examples of these scenarios are available in<br />
+<a href="../examples.py"><code>examples.py</code></a>, Sections 7–10.</p>
+<p>The temporary CSV examples use driver-local files and are intended for<br />
+local Spark execution. Remote clusters require accessible shared storage.</p>
+  </div>
+  
+</body>
+</html>

@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Modularized Data Quality — Overview</title>
+  <style>
+    :root {
+      --bg: #f8f9fa;
+      --card: #fff;
+      --text: #1a1a1a;
+      --text-muted: #555;
+      --accent: #0d6efd;
+      --border: #dee2e6;
+      --code-bg: #e9ecef;
+      --table-stripe: #f1f3f5;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      line-height: 1.6;
+      color: var(--text);
+      background: var(--bg);
+      margin: 0;
+      padding: 2rem 1rem;
+    }
+    .container {
+      max-width: 800px;
+      margin: 0 auto;
+      background: var(--card);
+      padding: 2.5rem 3rem;
+      border-radius: 8px;
+      box-shadow: 0 1px 3px rgba(0,0,0,.08);
+    }
+    h1 {
+      font-size: 1.75rem;
+      font-weight: 600;
+      margin-top: 0;
+      margin-bottom: 1.5rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 2px solid var(--accent);
+      color: var(--text);
+    }
+    h2 {
+      font-size: 1.35rem;
+      font-weight: 600;
+      margin-top: 2rem;
+      margin-bottom: 0.75rem;
+      color: var(--text);
+    }
+    h3 {
+      font-size: 1.15rem;
+      font-weight: 600;
+      margin-top: 1.5rem;
+      margin-bottom: 0.5rem;
+      color: var(--text);
+    }
+    h4, h5, h6 {
+      font-size: 1rem;
+      font-weight: 600;
+      margin-top: 1.25rem;
+      margin-bottom: 0.5rem;
+    }
+    p {
+      margin: 0 0 1rem;
+      color: var(--text);
+    }
+    a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+    a:hover {
+      text-decoration: underline;
+    }
+    ul, ol {
+      margin: 0 0 1rem;
+      padding-left: 1.5rem;
+    }
+    li {
+      margin-bottom: 0.35rem;
+    }
+    code {
+      font-family: "Consolas", "Monaco", monospace;
+      font-size: 0.9em;
+      background: var(--code-bg);
+      padding: 0.15em 0.4em;
+      border-radius: 4px;
+    }
+    pre {
+      background: var(--code-bg);
+      padding: 1rem 1.25rem;
+      border-radius: 6px;
+      overflow-x: auto;
+      margin: 1rem 0;
+      border: 1px solid var(--border);
+    }
+    pre code {
+      background: none;
+      padding: 0;
+      font-size: 0.85rem;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0;
+      font-size: 0.95rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.6rem 0.75rem;
+      text-align: left;
+    }
+    th {
+      background: var(--table-stripe);
+      font-weight: 600;
+    }
+    tr:nth-child(even) { background: var(--table-stripe); }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.5rem 0 0.5rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: var(--table-stripe);
+      color: var(--text-muted);
+    }
+    .mermaid {
+      margin: 1rem 0;
+      min-height: 120px;
+      text-align: center;
+    }
+    .mermaid svg {
+      max-width: 100%;
+      min-width: 280px;
+      height: auto;
+    }
+  </style>
+  
+</head>
+<body>
+  <div class="container">
+    <h1>PySpark Modularized Data Quality Checker</h1>
+<p><img alt="Version" src="https://img.shields.io/badge/version-0.1.1-blue.svg" /></p>
+<p>Run data quality expectations, similarity analysis, and cross-dataset<br />
+comparisons on PySpark DataFrames. Generate validation suggestions, build<br />
+comprehensive reports, and compare dataset snapshots in ingestion pipelines.</p>
+<h2>Requirements</h2>
+<ul>
+<li>Apache Spark / PySpark 3.5 or later.</li>
+<li>A Python and Java environment compatible with your Spark version.</li>
+<li>An existing SparkSession when using the library.</li>
+<li>pytest for running the test suite.</li>
+<li>The optional <code>markdown</code> package for rendering documentation as HTML.</li>
+</ul>
+<p>The library operates on <code>pyspark.sql.DataFrame</code>, not pandas DataFrames or<br />
+the pandas API on Spark.</p>
+<h2>Install</h2>
+<p>From the project root:</p>
+<pre><code class="language-bash">pip install -e .
+</code></pre>
+<p>If your project configuration does not declare these dependencies, install<br />
+them separately:</p>
+<pre><code class="language-bash">pip install &quot;pyspark&gt;=3.5&quot; pytest
+</code></pre>
+<p>For optional HTML documentation rendering:</p>
+<pre><code class="language-bash">pip install markdown
+</code></pre>
+<p>If you do not have a <code>pyproject.toml</code> or <code>setup.py</code>, add the project root<br />
+to <code>PYTHONPATH</code> or run your Python entry point from the project root so<br />
+<code>import data_quality</code> resolves.</p>
+<p>In managed Spark environments, use the environment's compatible Spark<br />
+installation rather than installing a conflicting PySpark version.</p>
+<h2>Quick Start</h2>
+<p>Create a Spark session in a standalone script, or reuse the session<br />
+provided by your notebook or platform:</p>
+<pre><code class="language-python"># Importing Data Quality
+# Please make sure the PROJECT_ROOT path points to dq_sdk-master folder
+
+import sys
+from pathlib import Path
+
+# Change path here
+PROJECT_ROOT = Path(
+    &quot;/Workspace/.../dq_sdk-master&quot;
+)
+
+assert (PROJECT_ROOT / &quot;data_quality&quot; / &quot;__init__.py&quot;).is_file(), f&quot;SDK not found at {PROJECT_ROOT}&quot;
+
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+import data_quality
+from data_quality import DataQualityChecker
+
+spark.conf.set(&quot;spark.sql.session.timeZone&quot;, &quot;UTC&quot;)
+print(&quot;UDQT loaded from:&quot;, data_quality.__file__)
+print(&quot;Spark:&quot;, spark.version, &quot;| timezone:&quot;, spark.conf.get(&quot;spark.sql.session.timeZone&quot;))
+
+-------------------------------------------------------------------------------------------
+# Using Data Quality
+
+import data_quality
+from data_quality import DataQualityChecker
+
+df = spark.createDataFrame(
+    [(1, &quot;active&quot;, 25.0), (2, &quot;inactive&quot;, 50.0), (3, &quot;active&quot;, 75.0)],
+    schema=&quot;id long, status string, score double&quot;,
+)
+
+checker = DataQualityChecker(df, dataset_name=&quot;My Dataset&quot;, critical_columns=[&quot;id&quot;])
+checker.expect_column_values_to_not_be_null(&quot;id&quot;)
+checker.expect_column_values_to_be_unique(&quot;id&quot;)
+checker.expect_column_values_to_be_in_set(&quot;status&quot;, allowed_values=[&quot;active&quot;, &quot;inactive&quot;])
+checker.expect_column_values_to_be_in_range(&quot;score&quot;, min_val=0, max_val=100)
+
+checker.get_results().show(truncate=False)
+report = checker.get_comprehensive_results(title=&quot;Weekly Quality Report&quot;)
+print(report[&quot;key_metrics&quot;])
+
+</code></pre>
+<p>The library does not create or stop Spark sessions automatically.<br />
+The standalone sample-data script and pytest fixture manage their own sessions.</p>
+<h2>Load CSV Data</h2>
+<p>Read directly with Spark when you need full control over input options:</p>
+<pre><code class="language-python">df = (
+    spark.read
+    .option(&quot;header&quot;, True)
+    .schema(&quot;id long, status string, score double&quot;)
+    .csv(&quot;data/your_data.csv&quot;)
+)
+</code></pre>
+<p>Alternatively, use the package helper:</p>
+<pre><code class="language-python">from data_quality import load_dataframe
+
+df = load_dataframe(
+    &quot;data/your_data.csv&quot;,
+    spark=spark,
+    schema=&quot;id long, status string, score double&quot;,
+)
+</code></pre>
+<p>For paths, <code>load_dataframe()</code> defaults to <code>header=True</code> and<br />
+<code>inferSchema=True</code>. Providing a schema disables inference.</p>
+<p>CSV options use Spark names and semantics, not pandas <code>read_csv</code><br />
+arguments:</p>
+<pre><code class="language-python">df = load_dataframe(
+    &quot;data/your_data.tsv&quot;,
+    spark=spark,
+    sep=&quot;\t&quot;,
+    encoding=&quot;UTF-8&quot;,
+)
+</code></pre>
+<p>Passing an existing Spark DataFrame returns it unchanged. File paths and<br />
+URIs must be readable by your Spark environment.</p>
+<h2>Run Expectations</h2>
+<p>Available checks include:</p>
+<ul>
+<li>Non-null values.</li>
+<li>Unique values.</li>
+<li>Membership in an allowed set.</li>
+<li>Python regular-expression matching.</li>
+<li>Inclusive numeric and date ranges.</li>
+<li>Date recency.</li>
+<li>Membership in reference values.</li>
+<li>Multi-column completeness, uniqueness, patterns, sets, and ranges.</li>
+</ul>
+<p>Rules can also be supplied as a Python dictionary:</p>
+<pre><code class="language-python">checker.run_rules_from_json(
+    {
+        &quot;expect_column_values_to_not_be_null&quot;: [
+            {&quot;column&quot;: &quot;id&quot;}
+        ],
+        &quot;expect_column_values_to_be_in_range&quot;: [
+            {&quot;column&quot;: &quot;score&quot;, &quot;min_val&quot;: 0, &quot;max_val&quot;: 100}
+        ],
+    }
+)
+</code></pre>
+<p>Despite the method name, <code>run_rules_from_json()</code> accepts a dictionary.<br />
+Use <code>json.loads()</code> first when starting with serialized JSON text.</p>
+<p>Calling additional checks appends results to the checker; it does not<br />
+replace previous results.</p>
+<h2>Generate and Apply Suggestions</h2>
+<pre><code class="language-python">suggestions = checker.generate_suggestions(
+    columns=[&quot;id&quot;, &quot;status&quot;, &quot;score&quot;],
+    options={
+        &quot;null_rate_threshold&quot;: 0.05,
+        &quot;uniqueness_threshold&quot;: 0.95,
+        &quot;pattern_detection_enabled&quot;: True,
+    },
+)
+
+# Apply suggestions with confidence &gt;= 0.8.
+applied_count = checker.apply_suggestions(
+    suggestions,
+    auto_apply=False,
+)
+
+# Generate suggestions and attempt all of them.
+outcome = checker.suggest_and_apply(auto_apply=True)
+
+print(outcome[&quot;applied_count&quot;])
+</code></pre>
+<p>Suggestions are inferred from observed data, not a business contract.<br />
+Review them before using them as production requirements.</p>
+<p><code>auto_apply=False</code> still applies suggestions with confidence of at least<br />
+0.8; it does not mean "generate only." Call <code>generate_suggestions()</code> when<br />
+you do not want to execute checks.</p>
+<p>String-pattern detection uses bounded samples. Numeric profiling and<br />
+cardinality calculations use Spark aggregations.</p>
+<h2>Analyze Similarity</h2>
+<pre><code class="language-python">analysis = checker.analyze_column_similarity_levenshtein(
+    &quot;name&quot;,
+    &quot;reference_name&quot;,
+    similarity_threshold=0.8,
+)
+
+summary_df = checker.get_similarity_summary_table()
+
+detail_df = checker.get_detailed_similarity_comparisons(
+    &quot;name&quot;,
+    &quot;reference_name&quot;,
+    min_similarity=0.0,
+    max_similarity=0.8,
+)
+
+summary_df.show(truncate=False)
+detail_df.show(truncate=False)
+</code></pre>
+<p>Use column names that exist in your dataset.</p>
+<p>Similarity is calculated as:</p>
+<pre><code class="language-text">1 - levenshtein_distance / max(length(value1), length(value2))
+</code></pre>
+<p>Two empty strings have similarity 1.0. Nulls and floating-point NaN are<br />
+converted to empty strings for this analysis.</p>
+<p>Detailed comparisons remain a Spark DataFrame. Their <code>row_index</code> values<br />
+are generated identifiers, not stable business keys or pandas-style<br />
+positional indexes.</p>
+<p>Comprehensive reports include descriptive metadata for distributed<br />
+comparison tables rather than collecting their rows.</p>
+<h2>Compare Two Datasets</h2>
+<pre><code class="language-python">from data_quality import DatasetComparator
+
+comparator = DatasetComparator(
+    df_a,
+    df_b,
+    key_column=&quot;id&quot;,
+    name_a=&quot;Baseline&quot;,
+    name_b=&quot;Current&quot;,
+)
+
+summary = comparator.reconcile(
+    columns_to_compare=[&quot;status&quot;, &quot;score&quot;],
+    include_similarity=False,
+)
+
+print(summary[&quot;join_quality&quot;])
+print(summary[&quot;overall_match_rate&quot;])
+</code></pre>
+<p><code>df_a</code> and <code>df_b</code> must be Spark DataFrames available in your environment.</p>
+<p>Join-quality metrics count distinct, complete keys. Reconciliation metrics<br />
+operate on joined rows, so duplicate keys can produce many-to-many<br />
+comparisons.</p>
+<p>Other helpers support:</p>
+<ul>
+<li>Automatic candidate-key selection.</li>
+<li>Field-level reconciliation differences.</li>
+<li>Running the same rules on both datasets.</li>
+<li>Comparing comprehensive report scores.</li>
+</ul>
+<h2>Pipeline Integration</h2>
+<p>Compare a baseline snapshot with a current snapshot:</p>
+<pre><code class="language-python">from data_quality import compare_snapshots
+from data_quality import expectations as exp
+
+def rules_runner(df, results):
+    exp.expect_column_values_to_not_be_null(df, results, &quot;id&quot;)
+    exp.expect_column_values_to_be_unique(df, results, &quot;id&quot;)
+
+outcome = compare_snapshots(
+    df_baseline,
+    df_current,
+    rules_runner,
+    min_overall_health=80,
+    fail_on_volume_drop_pct=-25,
+    fail_on_schema_change=True,
+    warn_on_stale=True,
+    stale_key_column=&quot;id&quot;,
+)
+
+if not outcome[&quot;passed&quot;]:
+    raise RuntimeError(outcome[&quot;warnings&quot;])
+</code></pre>
+<p>Snapshots may also be CSV paths. Pass <code>spark=spark</code> and use<br />
+<code>read_csv_kwargs</code> for Spark CSV options when needed.</p>
+<p>Use <code>compare_snapshots_multi()</code> to compare consecutive snapshots or<br />
+compare every snapshot against the first.</p>
+<p>Important behavior:</p>
+<ul>
+<li>Thresholds are optional unless <code>use_default_thresholds=True</code>.</li>
+<li>Default thresholds are overall health &gt;= 80 and volume change &gt;= -25%.</li>
+<li>Stale-data detection produces warnings; it does not fail a comparison<br />
+  by itself.</li>
+<li>A <code>date_column</code> check fails the comparison when no newer valid<br />
+  timestamp is found.</li>
+<li>Added or removed columns fail when <code>fail_on_schema_change=True</code>.</li>
+<li>Type changes are reported when <code>schema_check_dtypes=True</code>, but remain<br />
+  warnings.</li>
+<li>Staleness is based on row counts and optional key overlap, not equality<br />
+  of every field value.</li>
+</ul>
+<h2>Reports and CSV Exports</h2>
+<pre><code class="language-python">checker.save_comprehensive_results_to_csv(
+    title=&quot;Weekly Quality Report&quot;,
+    csv_filename=&quot;data_quality_history.csv&quot;,
+    include_field_summary=True,
+)
+</code></pre>
+<p>This appends report history to:</p>
+<pre><code class="language-text">data_quality_history.csv
+data_quality_history_field_details.csv
+</code></pre>
+<p>Export only field summaries with:</p>
+<pre><code class="language-python">checker.save_field_summary_to_csv(
+    title=&quot;Weekly Quality Report&quot;,
+    csv_filename=&quot;field_summary_history.csv&quot;,
+)
+</code></pre>
+<p>These are small report exports written through Python on the Spark<br />
+driver. They are single CSV files, not distributed Spark CSV output<br />
+directories.</p>
+<p>Use driver-accessible filesystem paths. URI-style object-storage paths<br />
+are not supported by these export helpers unless exposed through a<br />
+suitable filesystem mount.</p>
+<p>Exports validate existing CSV headers. If the flattened report fields<br />
+change, use a new history file or migrate the existing header. Concurrent<br />
+writes to the same history file are not coordinated.</p>
+<h2>Result Types and Scoring</h2>
+<ul>
+<li><code>checker.results</code>: Python list of rule-result dictionaries.</li>
+<li><code>checker.get_results()</code>: PySpark DataFrame with <code>column</code>, <code>rule</code>,<br />
+<code>success_rate</code>, <code>dimension</code>, and JSON-text <code>details</code>.</li>
+<li><code>checker.get_comprehensive_results()</code>: Python report dictionary.</li>
+<li>Similarity summary and detail helpers: PySpark DataFrames.</li>
+</ul>
+<p>The package uses six quality dimensions:</p>
+<ul>
+<li>Accuracy</li>
+<li>Completeness</li>
+<li>Consistency</li>
+<li>Timeliness</li>
+<li>Validity</li>
+<li>Uniqueness</li>
+</ul>
+<p>Overall health is the mean of the rounded per-dimension rule scores.<br />
+Only dimensions with applicable numeric scores contribute. An optional<br />
+<code>dimensions_filter</code> restricts which dimensions contribute.</p>
+<p>Column-profile quality scores are separate from expectation scores.<br />
+For example, profile uniqueness is distinct non-null values divided by<br />
+all rows, while the uniqueness expectation measures rows whose values<br />
+occur only once.</p>
+<p>Rules with <code>success_rate=None</code> are treated as not applicable in reporting,<br />
+not as failed rules.</p>
+<h2>Missing Values and Dates</h2>
+<ul>
+<li>Floating-point NaN is normalized to null for profiling and checks.</li>
+<li>Single-column uniqueness excludes missing values.</li>
+<li>Multi-column uniqueness includes missing-value combinations.</li>
+<li>Single-column regex checks exclude nulls and blank strings.</li>
+<li>Multi-column regex checks treat nulls as failures.</li>
+<li>Date-range checks exclude missing or unparseable dates.</li>
+<li>Recency checks count missing or unparseable dates as failures.</li>
+<li>Future dates pass the current recency check.</li>
+</ul>
+<p>Date parsing follows Spark's timestamp rules, not pandas' flexible date<br />
+inference. Use a consistent session timezone, for example:</p>
+<pre><code class="language-python">spark.conf.set(&quot;spark.sql.session.timeZone&quot;, &quot;UTC&quot;)
+</code></pre>
+<p>Date-like string columns are not automatically classified as dates for<br />
+suggestion generation. Parse or cast them to a date/timestamp type first.</p>
+<h2>Sample Data</h2>
+<p>Generate the sample CSV from the project root:</p>
+<pre><code class="language-bash">python scripts/generate_sample_data.py
+</code></pre>
+<p>The script starts a local Spark session and writes one file:</p>
+<pre><code class="language-text">data/sample_data.csv
+</code></pre>
+<p>It contains 1,000 rows and six columns:</p>
+<ul>
+<li><code>id</code>: fully populated.</li>
+<li><code>customer_id</code>, <code>region</code>, <code>status</code>, <code>amount</code>: approximately 90% populated.</li>
+<li><code>notes</code>: entirely null.</li>
+</ul>
+<h2>Tests</h2>
+<p>Run the test suite from the project root:</p>
+<pre><code class="language-bash">python -m pytest tests/ -v
+</code></pre>
+<p>Exclude end-to-end tests:</p>
+<pre><code class="language-bash">python -m pytest tests/ -v -m &quot;not e2e&quot;
+</code></pre>
+<p>Run only end-to-end tests:</p>
+<pre><code class="language-bash">python -m pytest tests/ -v -m e2e
+</code></pre>
+<p>The shared fixture in <code>tests/conftest.py</code> starts a local Spark session,<br />
+uses UTC, and stops the session after the test run.</p>
+<p>Register the <code>e2e</code> marker in your existing pytest configuration if it is<br />
+not already registered.</p>
+<p>Test filenames should follow pytest's discovery conventions, such as<br />
+<code>tests/test_suggestion.py</code>.</p>
+<h2>Documentation</h2>
+<ul>
+<li><a href="docs/GETTING_STARTED.md">Getting started</a></li>
+<li><a href="docs/USAGE.md">Functionality and usage</a></li>
+<li><a href="docs/ARCHITECTURE.md">Architecture</a></li>
+<li><a href="docs/VALIDATIONS_AND_DIMENSIONS.md">Validations and dimensions</a></li>
+</ul>
+<p>Documentation helpers are available from the package:</p>
+<pre><code class="language-python">from data_quality import (
+    print_docs_overview,
+    get_getting_started_markdown,
+    get_usage_html,
+)
+
+print_docs_overview()
+print(get_getting_started_markdown())
+
+# Requires the optional markdown package.
+html = get_usage_html()
+</code></pre>
+<p>HTML helpers return strings in memory; they do not write HTML files.</p>
+<p>The Markdown files and <code>get_getting_started_guide()</code> text must be updated<br />
+separately if they still contain pandas examples. Documentation helpers<br />
+do not translate their contents automatically.</p>
+<h2>Demo</h2>
+<p>To see the UDQT SDK in action, run the <strong>UDQT SDK Examples</strong> notebook.</p>
+<p>You can also run <code>examples.py</code> from the project root or paste its code into a Spark notebook. Your environment must support Spark DataFrames.</p>
+<h2>Project Layout</h2>
+<pre><code class="language-text">data_quality/
+    __init__.py
+    checker.py
+    comparison.py
+    dimensions.py
+    docs_utils.py
+    expectations.py
+    getting_started.py
+    pipeline.py
+    reporting.py
+    similarity.py
+    suggestion.py
+    utils.py
+
+scripts/
+    generate_sample_data.py
+
+tests/
+    conftest.py
+    test_checker.py
+    test_comparison.py
+    test_e2e.py
+    test_expectations.py
+    test_pipeline.py
+    test_reporting.py
+    test_similarity.py
+    test_suggestion.py
+    test_utils.py
+
+docs/
+    ARCHITECTURE.md
+    GETTING_STARTED.md
+    USAGE.md
+    VALIDATIONS_AND_DIMENSIONS.md
+
+README.md
+</code></pre>
+<h2>Performance Notes</h2>
+<p>Dataset operations use Spark, but the package is not entirely<br />
+driver-free:</p>
+<ul>
+<li>Rule results and report dictionaries remain on the driver.</li>
+<li>Text classification and pattern inference collect bounded samples.</li>
+<li>Large reference datasets should be passed as one-column Spark<br />
+  DataFrames rather than large local collections.</li>
+<li>Numeric median and percentile calculations use exact aggregation.</li>
+<li>Profiling and repeated comparisons can trigger multiple Spark jobs.</li>
+<li>The library does not automatically cache datasets.</li>
+<li>Distributed similarity details are lazy and may be recomputed.</li>
+<li>Large dataset exports should use Spark's distributed writers rather<br />
+  than the report-history CSV helpers.</li>
+</ul>
+  </div>
+  
+</body>
+</html>

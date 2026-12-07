@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Data Quality Package — Architecture</title>
+  <style>
+    :root {
+      --bg: #f8f9fa;
+      --card: #fff;
+      --text: #1a1a1a;
+      --text-muted: #555;
+      --accent: #0d6efd;
+      --border: #dee2e6;
+      --code-bg: #e9ecef;
+      --table-stripe: #f1f3f5;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      line-height: 1.6;
+      color: var(--text);
+      background: var(--bg);
+      margin: 0;
+      padding: 2rem 1rem;
+    }
+    .container {
+      max-width: 800px;
+      margin: 0 auto;
+      background: var(--card);
+      padding: 2.5rem 3rem;
+      border-radius: 8px;
+      box-shadow: 0 1px 3px rgba(0,0,0,.08);
+    }
+    h1 {
+      font-size: 1.75rem;
+      font-weight: 600;
+      margin-top: 0;
+      margin-bottom: 1.5rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 2px solid var(--accent);
+      color: var(--text);
+    }
+    h2 {
+      font-size: 1.35rem;
+      font-weight: 600;
+      margin-top: 2rem;
+      margin-bottom: 0.75rem;
+      color: var(--text);
+    }
+    h3 {
+      font-size: 1.15rem;
+      font-weight: 600;
+      margin-top: 1.5rem;
+      margin-bottom: 0.5rem;
+      color: var(--text);
+    }
+    h4, h5, h6 {
+      font-size: 1rem;
+      font-weight: 600;
+      margin-top: 1.25rem;
+      margin-bottom: 0.5rem;
+    }
+    p {
+      margin: 0 0 1rem;
+      color: var(--text);
+    }
+    a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+    a:hover {
+      text-decoration: underline;
+    }
+    ul, ol {
+      margin: 0 0 1rem;
+      padding-left: 1.5rem;
+    }
+    li {
+      margin-bottom: 0.35rem;
+    }
+    code {
+      font-family: "Consolas", "Monaco", monospace;
+      font-size: 0.9em;
+      background: var(--code-bg);
+      padding: 0.15em 0.4em;
+      border-radius: 4px;
+    }
+    pre {
+      background: var(--code-bg);
+      padding: 1rem 1.25rem;
+      border-radius: 6px;
+      overflow-x: auto;
+      margin: 1rem 0;
+      border: 1px solid var(--border);
+    }
+    pre code {
+      background: none;
+      padding: 0;
+      font-size: 0.85rem;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0;
+      font-size: 0.95rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.6rem 0.75rem;
+      text-align: left;
+    }
+    th {
+      background: var(--table-stripe);
+      font-weight: 600;
+    }
+    tr:nth-child(even) { background: var(--table-stripe); }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.5rem 0 0.5rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: var(--table-stripe);
+      color: var(--text-muted);
+    }
+    .mermaid {
+      margin: 1rem 0;
+      min-height: 120px;
+      text-align: center;
+    }
+    .mermaid svg {
+      max-width: 100%;
+      min-width: 280px;
+      height: auto;
+    }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+</head>
+<body>
+  <div class="container">
+    <h1>Data Quality Package — Architecture</h1>
+<h2>Overview</h2>
+<p>The <code>data_quality</code> package separates validation, profiling, similarity,<br />
+reporting, dataset comparison, suggestions, and pipeline integration.</p>
+<p>Datasets are <code>pyspark.sql.DataFrame</code> objects. Expectation and analysis<br />
+functions generally accept <code>(df, results, ...)</code>, execute Spark operations,<br />
+and append rule-result dictionaries to a Python list.</p>
+<p><code>DataQualityChecker</code> holds state and delegates to these functions.<br />
+<code>DatasetComparator</code> provides a separate facade for cross-dataset comparison.</p>
+<p>The package requires Spark 3.5 or later.</p>
+<h2>Module Roles</h2>
+<table>
+<thead>
+<tr>
+<th>Module</th>
+<th>Responsibility</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>checker</code></td>
+<td>Stateful <code>DataQualityChecker</code> facade for expectations, similarity, suggestions, and reports.</td>
+</tr>
+<tr>
+<td><code>expectations</code></td>
+<td>Single-column and multi-column validation functions.</td>
+</tr>
+<tr>
+<td><code>similarity</code></td>
+<td>Native Spark Levenshtein analysis, aggregate summaries, and distributed row-level comparisons.</td>
+</tr>
+<tr>
+<td><code>suggestion</code></td>
+<td>Suggest validations from column counts, cardinality, numeric/date ranges, and sampled text patterns.</td>
+</tr>
+<tr>
+<td><code>comparison</code></td>
+<td>Key-based reconciliation, candidate-key suggestions, field differences, same-rules execution, and report comparison.</td>
+</tr>
+<tr>
+<td><code>pipeline</code></td>
+<td>CSV loading, schema and volume comparisons, stale-data heuristics, threshold evaluation, and multi-snapshot comparison.</td>
+</tr>
+<tr>
+<td><code>reporting</code></td>
+<td>Comprehensive report dictionaries, flattened report rows, and driver-local CSV history exports.</td>
+</tr>
+<tr>
+<td><code>utils</code></td>
+<td>Column normalization, Python Levenshtein functions, Spark column classification, quality scoring, critical-element detection, and report-safe value conversion.</td>
+</tr>
+<tr>
+<td><code>dimensions</code></td>
+<td>Shared quality-dimension definitions.</td>
+</tr>
+<tr>
+<td><code>docs_utils</code></td>
+<td>Read Markdown documentation and render HTML strings on demand.</td>
+</tr>
+<tr>
+<td><code>getting_started</code></td>
+<td>Provide the printable getting-started guide.</td>
+</tr>
+<tr>
+<td><code>__init__</code></td>
+<td>Expose the package-level public API.</td>
+</tr>
+</tbody>
+</table>
+<h3>Checker State</h3>
+<p><code>DataQualityChecker</code> stores:</p>
+<ul>
+<li><code>df</code>: the Spark DataFrame being checked.</li>
+<li><code>spark</code>: the session associated with that DataFrame.</li>
+<li><code>results</code>: a driver-side list of rule-result dictionaries.</li>
+<li><code>dataset_name</code>: a human-readable dataset label.</li>
+<li><code>user_specified_critical_columns</code>: optional explicit critical-column names.</li>
+</ul>
+<p>Checks append results. They do not automatically clear previous results or<br />
+modify the input dataset.</p>
+<h3>Validation and Profiling Utilities</h3>
+<p>The profiling utilities accept a single-column Spark DataFrame:</p>
+<pre><code class="language-python">column_df = df.select(&quot;amount&quot;)
+
+data_type = classify_data_type(column_df)
+scores = calculate_quality_scores(column_df)
+critical = is_critical_data_element(&quot;amount&quot;, column_df, [&quot;amount&quot;])
+</code></pre>
+<p>These functions are not purely local Python helpers: they can execute Spark<br />
+aggregations or collect bounded samples.</p>
+<p><code>normalize_columns()</code>, <code>levenshtein_distance()</code>, and<br />
+<code>levenshtein_ratio()</code> remain ordinary Python functions.</p>
+<h2>Data and Result Contracts</h2>
+<h3>Rule Results</h3>
+<p>Expectations and analyses append dictionaries with the following fields:</p>
+<pre><code class="language-python">{
+    &quot;column&quot;: &quot;column_name&quot;,
+    &quot;rule&quot;: &quot;rule label&quot;,
+    &quot;success_rate&quot;: 100.0,
+    &quot;details&quot;: {
+        &quot;total&quot;: 5,
+        &quot;passed&quot;: 5,
+        &quot;failed&quot;: 0,
+    },
+    &quot;dimension&quot;: &quot;Completeness&quot;,
+}
+</code></pre>
+<p><code>success_rate</code> is normally a percentage from 0 to 100. A rule that is not<br />
+applicable may return <code>None</code>.</p>
+<p>Rule-result metadata is kept on the driver. Dataset rows remain distributed,<br />
+except for explicitly bounded samples used by text heuristics and small<br />
+standalone examples.</p>
+<h3>Tabular Results</h3>
+<p><code>DataQualityChecker.get_results()</code> returns a Spark DataFrame with an<br />
+explicit schema:</p>
+<ul>
+<li><code>column</code>: string.</li>
+<li><code>rule</code>: string.</li>
+<li><code>success_rate</code>: nullable double.</li>
+<li><code>dimension</code>: string.</li>
+<li><code>details</code>: JSON text.</li>
+</ul>
+<p>The explicit schema also supports returning an empty result DataFrame.</p>
+<h3>Comprehensive Reports</h3>
+<p><code>get_comprehensive_results()</code> returns a Python dictionary containing:</p>
+<ul>
+<li><code>metadata</code>.</li>
+<li><code>key_metrics</code>.</li>
+<li><code>overall_data_quality</code>.</li>
+<li><code>critical_data_elements</code>.</li>
+<li><code>other_fields</code>.</li>
+<li><code>column_type_distribution</code>.</li>
+<li><code>rule_execution_summary</code>.</li>
+<li><code>detailed_results</code>.</li>
+</ul>
+<p>Overall health and dimension scores are located under:</p>
+<pre><code class="language-python">report[&quot;key_metrics&quot;][&quot;overall_health_score&quot;]
+report[&quot;key_metrics&quot;][&quot;per_dimension_scores&quot;]
+</code></pre>
+<p>Report comparison expects <code>detailed_results</code> to remain a list of<br />
+dictionaries.</p>
+<h3>Similarity Details</h3>
+<p>Similarity analysis stores a Spark DataFrame in:</p>
+<pre><code class="language-python">analysis[&quot;detailed_comparisons&quot;]
+</code></pre>
+<p>This DataFrame contains row-level values, edit distances, similarity ratios,<br />
+and threshold flags.</p>
+<p>Summary helpers return Spark DataFrames. Detailed comparison rows are not<br />
+automatically collected into Python lists.</p>
+<p>Before building report dictionaries or JSON-text result details,<br />
+<code>report_safe_value()</code> replaces live Spark DataFrames with descriptive<br />
+metadata. This conversion must not mutate the original checker results.</p>
+<p>Generated <code>row_index</code> values are identifiers for the Spark query, not stable<br />
+business keys or guaranteed consecutive positional indexes.</p>
+<h2>Data Flow</h2>
+<div class="mermaid">
+flowchart LR
+    User[User code] --> Checker[DataQualityChecker]
+    Data[Spark DataFrame] --> Checker
+
+    Checker --> Expectations[expectations]
+    Checker --> Similarity[similarity]
+    Checker --> Suggestion[suggestion]
+    Checker --> Reporting[reporting]
+
+    Suggestion --> SuggestedRules[Suggestion dictionaries]
+    SuggestedRules --> Checker
+
+    Expectations --> Results[Driver-side results list]
+    Similarity --> Results
+    Similarity --> DetailDF[Distributed comparison DataFrame]
+
+    Results --> Reporting
+    Data --> Reporting
+    Reporting --> Report[Python report dictionary]
+    Reporting --> CSV[Driver-local CSV files]
+
+    User --> Comparison[comparison / DatasetComparator]
+    Comparison --> Reconciliation[Join and field metrics]
+    Comparison --> Reporting
+
+    User --> Pipeline[pipeline]
+    Pipeline --> Comparison
+    Pipeline --> SchemaVolume[Schema, volume, stale checks]
+    Pipeline --> Decision[Passed, warnings, comparison details]
+</div>
+<h2>Dependency Structure</h2>
+<p>The main implementation dependencies are:</p>
+<ul>
+<li><code>utils</code>: no internal package imports.</li>
+<li><code>dimensions</code>: shared dimension definitions.</li>
+<li><code>expectations</code>: uses <code>utils.normalize_columns</code>.</li>
+<li><code>similarity</code>: uses native Spark functions for Levenshtein analysis.</li>
+<li><code>suggestion</code>: uses Spark profiling and Python regex inference.</li>
+<li><code>reporting</code>: uses <code>utils</code> and <code>dimensions</code>.</li>
+<li><code>comparison</code>: uses <code>utils</code>; imports <code>reporting</code> locally for same-rules reports.</li>
+<li><code>pipeline</code>: uses <code>comparison</code> and <code>utils</code>.</li>
+<li><code>checker</code>: uses <code>expectations</code>, <code>similarity</code>, <code>suggestion</code>, <code>reporting</code>,<br />
+  and <code>utils.report_safe_value</code>.</li>
+<li><code>docs_utils</code>: uses standard-library file handling and optional Markdown<br />
+  rendering.</li>
+<li><code>__init__</code>: re-exports public names from the implementation and<br />
+  documentation modules.</li>
+</ul>
+<p>The implementation modules do not depend on the checker facade.<br />
+The package initializer exposes the API but should not contain processing<br />
+logic or Spark-session initialization.</p>
+<h2>Execution Model</h2>
+<h3>Distributed Operations</h3>
+<p>Dataset-scale work uses Spark:</p>
+<ul>
+<li>Counts and distinct counts.</li>
+<li>Missing-value checks.</li>
+<li>Grouping for uniqueness.</li>
+<li>Numeric statistics and exact percentiles.</li>
+<li>Key joins and reconciliation.</li>
+<li>Levenshtein distance and normalized similarity.</li>
+<li>Timestamp parsing and date comparisons.</li>
+</ul>
+<p>Some checks use scalar Python UDFs to preserve existing Python semantics:</p>
+<ul>
+<li>Regex expectations use Python <code>re.match()</code>.</li>
+<li>Reconciliation similarity currently wraps the Python<br />
+<code>levenshtein_ratio()</code> utility.</li>
+</ul>
+<p>The required Python package and any UDF dependencies must be available on<br />
+Spark workers.</p>
+<h3>Driver-Side Work</h3>
+<p>The driver holds:</p>
+<ul>
+<li>Rule-result dictionaries.</li>
+<li>Suggestion dictionaries.</li>
+<li>Report dictionaries.</li>
+<li>Flattened CSV export rows.</li>
+<li>Bounded samples for text classification and pattern inference.</li>
+</ul>
+<p>Current sample limits include:</p>
+<ul>
+<li>Up to 100 non-null values for string classification.</li>
+<li>Up to 200 non-null values for text-consistency scoring.</li>
+<li>Up to 1,000 non-null values for regex detection.</li>
+<li>Up to 100 values within custom-ID pattern inference.</li>
+</ul>
+<p>Samples do not establish business constraints or guarantee reproducible<br />
+selection without an explicit ordering.</p>
+<h3>Lazy Evaluation and Repeated Work</h3>
+<p>Checks execute Spark actions to obtain metrics, but returned DataFrames<br />
+remain lazy.</p>
+<p>Detailed similarity queries may be recomputed when displayed, filtered,<br />
+or exported. They are not durable snapshots of a changing source.</p>
+<p>The library does not automatically cache datasets. Profiling, rule<br />
+execution, and repeated snapshot comparisons may trigger multiple Spark<br />
+jobs.</p>
+<h2>Scoring</h2>
+<p>The package uses six dimensions:</p>
+<ul>
+<li>Accuracy.</li>
+<li>Completeness.</li>
+<li>Consistency.</li>
+<li>Timeliness.</li>
+<li>Validity.</li>
+<li>Uniqueness.</li>
+</ul>
+<p>Overall health is the mean of rounded per-dimension rule scores. Only<br />
+dimensions with applicable numeric scores contribute.</p>
+<p><code>dimensions_filter</code> restricts scoring without removing executed-rule details<br />
+from the report.</p>
+<p>Column-profile scores are separate from rule scores. For example:</p>
+<ul>
+<li>Profile uniqueness is distinct non-null values divided by total rows.</li>
+<li>The uniqueness expectation measures rows belonging to values that occur<br />
+  exactly once, excluding missing values from its denominator.</li>
+</ul>
+<p>Rules with <code>success_rate=None</code> are counted as not applicable in reporting,<br />
+rather than poor.</p>
+<h2>Comparison and Pipeline Semantics</h2>
+<p>Key reconciliation distinguishes two quantities:</p>
+<ul>
+<li>Join quality counts distinct, complete keys.</li>
+<li>Field reconciliation evaluates joined row pairs.</li>
+</ul>
+<p>Duplicate keys can create many-to-many comparisons. Join-quality counts<br />
+therefore need not equal reconciliation row counts.</p>
+<p>Stale-data detection is a heuristic based on equal row counts and optional<br />
+key-set overlap. Its <code>identical</code> flag does not prove full-row equality.</p>
+<p>Pipeline comparisons return a decision dictionary; they do not send alerts<br />
+or stop ingestion themselves.</p>
+<p>Important behavior:</p>
+<ul>
+<li>Stale warnings alone do not fail the comparison.</li>
+<li>No newer valid timestamp can fail the comparison when <code>date_column</code> is<br />
+  configured.</li>
+<li>Added/removed columns fail only when <code>fail_on_schema_change=True</code>.</li>
+<li>Type changes are optional diagnostics and remain warnings.</li>
+<li>Default quality and volume thresholds apply only when<br />
+<code>use_default_thresholds=True</code> and the corresponding arguments are unset.</li>
+</ul>
+<h2>Session Ownership and Environments</h2>
+<p>Application code supplies a Spark DataFrame or a SparkSession.</p>
+<p>The library does not create or stop sessions automatically:</p>
+<ul>
+<li><code>DataQualityChecker</code> uses <code>df.sparkSession</code>.</li>
+<li>CSV-loading helpers accept an explicit <code>spark</code> argument.</li>
+<li>Helpers creating result DataFrames accept a session or resolve one from<br />
+  available context.</li>
+</ul>
+<p>The standalone sample-data script, examples entry point, and pytest fixture<br />
+manage their own local sessions.</p>
+<p>In notebooks or managed Spark environments, reuse the provided session.<br />
+Do not stop a shared session from library code.</p>
+<p>The runtime requires PySpark and a compatible Python/Java environment.<br />
+NumPy and pandas are not required by the converted core modules.<br />
+HTML documentation rendering additionally requires the optional <code>markdown</code><br />
+package.</p>
+<p>Environments without a Spark runtime require a separate integration layer;<br />
+compatibility with a particular platform is not implied by the package API.</p>
+<h2>Filesystem and Export Boundaries</h2>
+<h3>Dataset Inputs</h3>
+<p>Spark CSV readers handle input files or directories through Spark's<br />
+filesystem support. Paths must be accessible to the Spark execution<br />
+environment.</p>
+<p>String URIs are passed directly to Spark. CSV reader options follow Spark,<br />
+not pandas, semantics.</p>
+<h3>Report Exports</h3>
+<p>Report-history helpers use Python's CSV writer to append small summaries<br />
+to single files on the driver.</p>
+<p>They do not use Spark's distributed CSV writer.</p>
+<p>Consequences:</p>
+<ul>
+<li>Use driver-accessible local or mounted paths.</li>
+<li>Object-storage URIs are not directly supported by these export helpers.</li>
+<li>Existing CSV headers are validated before appending.</li>
+<li>Changes in flattened report fields require a new file or header migration.</li>
+<li>Concurrent appends are not coordinated.</li>
+<li>Comprehensive and field-detail writes are not a single atomic transaction.</li>
+</ul>
+<p>Use distributed Spark writers for large dataset exports rather than these<br />
+report-history helpers.</p>
+<h2>Documentation</h2>
+<p><code>docs_utils</code> reads Markdown files and renders HTML strings in memory.<br />
+It does not write HTML files or automatically migrate documentation text.</p>
+<p>Documentation and example updates must be maintained alongside code changes.</p>
+<h2>Testing</h2>
+<p>Tests use a shared session-scoped Spark fixture in <code>tests/conftest.py</code>.</p>
+<p>The fixture:</p>
+<ul>
+<li>Starts local Spark with two worker threads.</li>
+<li>Sets the session timezone to UTC.</li>
+<li>Reduces shuffle partitions for small fixtures.</li>
+<li>Stops the session after the test run.</li>
+</ul>
+<p>Individual tests construct explicit-schema Spark DataFrames and inspect<br />
+aggregate outputs or small result tables.</p>
+<p>CSV integration tests use temporary driver-local files.</p>
+  </div>
+  <script>mermaid.initialize({ startOnLoad: true });</script>
+</body>
+</html>

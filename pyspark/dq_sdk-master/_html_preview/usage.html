@@ -1,0 +1,1312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Modularized Data Quality — Functionality and Use</title>
+  <style>
+    :root {
+      --bg: #f8f9fa;
+      --card: #fff;
+      --text: #1a1a1a;
+      --text-muted: #555;
+      --accent: #0d6efd;
+      --border: #dee2e6;
+      --code-bg: #e9ecef;
+      --table-stripe: #f1f3f5;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      line-height: 1.6;
+      color: var(--text);
+      background: var(--bg);
+      margin: 0;
+      padding: 2rem 1rem;
+    }
+    .container {
+      max-width: 800px;
+      margin: 0 auto;
+      background: var(--card);
+      padding: 2.5rem 3rem;
+      border-radius: 8px;
+      box-shadow: 0 1px 3px rgba(0,0,0,.08);
+    }
+    h1 {
+      font-size: 1.75rem;
+      font-weight: 600;
+      margin-top: 0;
+      margin-bottom: 1.5rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 2px solid var(--accent);
+      color: var(--text);
+    }
+    h2 {
+      font-size: 1.35rem;
+      font-weight: 600;
+      margin-top: 2rem;
+      margin-bottom: 0.75rem;
+      color: var(--text);
+    }
+    h3 {
+      font-size: 1.15rem;
+      font-weight: 600;
+      margin-top: 1.5rem;
+      margin-bottom: 0.5rem;
+      color: var(--text);
+    }
+    h4, h5, h6 {
+      font-size: 1rem;
+      font-weight: 600;
+      margin-top: 1.25rem;
+      margin-bottom: 0.5rem;
+    }
+    p {
+      margin: 0 0 1rem;
+      color: var(--text);
+    }
+    a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+    a:hover {
+      text-decoration: underline;
+    }
+    ul, ol {
+      margin: 0 0 1rem;
+      padding-left: 1.5rem;
+    }
+    li {
+      margin-bottom: 0.35rem;
+    }
+    code {
+      font-family: "Consolas", "Monaco", monospace;
+      font-size: 0.9em;
+      background: var(--code-bg);
+      padding: 0.15em 0.4em;
+      border-radius: 4px;
+    }
+    pre {
+      background: var(--code-bg);
+      padding: 1rem 1.25rem;
+      border-radius: 6px;
+      overflow-x: auto;
+      margin: 1rem 0;
+      border: 1px solid var(--border);
+    }
+    pre code {
+      background: none;
+      padding: 0;
+      font-size: 0.85rem;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0;
+      font-size: 0.95rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.6rem 0.75rem;
+      text-align: left;
+    }
+    th {
+      background: var(--table-stripe);
+      font-weight: 600;
+    }
+    tr:nth-child(even) { background: var(--table-stripe); }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.5rem 0 0.5rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: var(--table-stripe);
+      color: var(--text-muted);
+    }
+    .mermaid {
+      margin: 1rem 0;
+      min-height: 120px;
+      text-align: center;
+    }
+    .mermaid svg {
+      max-width: 100%;
+      min-width: 280px;
+      height: auto;
+    }
+  </style>
+  
+</head>
+<body>
+  <div class="container">
+    <h1>Functionality and Use</h1>
+<p>This document describes the PySpark version of the data quality library.<br />
+For installation and a quick overview, see the <a href="../README.md">README</a>.<br />
+For a first walkthrough, see <a href="GETTING_STARTED.md">Getting Started</a>.</p>
+<p>The library requires Spark / PySpark 3.5 or later.</p>
+<h2>Spark Session and Dataset Setup</h2>
+<p>Create a local session for a standalone script, or reuse the session<br />
+provided by your Spark environment:</p>
+<pre><code class="language-python">from pyspark.sql import SparkSession
+from data_quality import DataQualityChecker, DIMENSIONS
+
+spark = (
+    SparkSession.builder
+    .master(&quot;local[1]&quot;)
+    .appName(&quot;DataQualityUsage&quot;)
+    .config(&quot;spark.sql.session.timeZone&quot;, &quot;UTC&quot;)
+    .getOrCreate()
+)
+
+df = spark.createDataFrame(
+    [
+        (1, &quot;active&quot;, 85),
+        (2, &quot;inactive&quot;, 92),
+        (3, &quot;active&quot;, 78),
+        (4, &quot;active&quot;, 95),
+        (5, &quot;pending&quot;, 88),
+    ],
+    schema=&quot;id long, status string, score long&quot;,
+)
+</code></pre>
+<p>The library accepts <code>pyspark.sql.DataFrame</code> objects, not pandas DataFrames<br />
+or pandas-on-Spark DataFrames.</p>
+<p>The library does not create or stop Spark sessions automatically. Stop a<br />
+session only when your application owns it.</p>
+<p>Examples using names such as <code>df_a</code>, <code>df_b</code>, or <code>df_baseline</code> assume those<br />
+datasets have already been loaded.</p>
+<h2>Data Quality Dimensions</h2>
+<p>Each executed rule has a dimension.</p>
+<table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Accuracy</td>
+<td>Values match an authoritative reference or expected real-world representation.</td>
+</tr>
+<tr>
+<td>Completeness</td>
+<td>Required values are present.</td>
+</tr>
+<tr>
+<td>Consistency</td>
+<td>Related values agree or follow consistent representations.</td>
+</tr>
+<tr>
+<td>Timeliness</td>
+<td>Date values satisfy recency requirements.</td>
+</tr>
+<tr>
+<td>Validity</td>
+<td>Values conform to formats, sets, ranges, or constraints.</td>
+</tr>
+<tr>
+<td>Uniqueness</td>
+<td>Values or combinations do not contain unintended duplicates.</td>
+</tr>
+</tbody>
+</table>
+<p>Rules are evidence about a dimension, not proof that the dataset satisfies<br />
+every aspect of that dimension. For example, reference membership checks<br />
+do not independently verify the correctness of the reference.</p>
+<h3>Overall Health Scoring</h3>
+<p>Reporting:</p>
+<ol>
+<li>Groups applicable numeric success rates by dimension.</li>
+<li>Calculates each dimension's mean and rounds it to one decimal place.</li>
+<li>Calculates overall health as the mean of those dimension scores.</li>
+</ol>
+<p>Dimensions with no applicable numeric scores are omitted. Rules with<br />
+<code>success_rate=None</code> are counted as not applicable rather than poor.</p>
+<p>Overall health weights contributing dimensions equally, not individual<br />
+rules equally across the whole report.</p>
+<pre><code class="language-python">checker = DataQualityChecker(df, dataset_name=&quot;My Dataset&quot;)
+
+checker.expect_column_values_to_not_be_null(&quot;id&quot;)
+checker.expect_column_values_to_be_unique(&quot;id&quot;)
+
+report = checker.get_comprehensive_results()
+
+print(report[&quot;key_metrics&quot;][&quot;per_dimension_scores&quot;])
+print(report[&quot;key_metrics&quot;][&quot;overall_health_score&quot;])
+</code></pre>
+<p>Restrict the scoring dimensions with <code>dimensions_filter</code>:</p>
+<pre><code class="language-python">report = checker.get_comprehensive_results(
+    dimensions_filter=[&quot;Completeness&quot;, &quot;Validity&quot;],
+)
+</code></pre>
+<p>The filter affects dimension and overall scores. It does not remove<br />
+executed rules from <code>detailed_results</code>.</p>
+<p>Use <code>DIMENSIONS</code> for the package's dimension names.</p>
+<h2>Validations (Expectations)</h2>
+<p>Single-column methods accept a column name. Multi-column methods accept<br />
+a string, list, or tuple through column normalization.</p>
+<p>For the validation reference, see<br />
+<a href="VALIDATIONS_AND_DIMENSIONS.md">Validations and Dimensions</a>.</p>
+<h3>Available Methods</h3>
+<table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>Method</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Completeness</td>
+<td><code>expect_column_values_to_not_be_null(column)</code></td>
+<td>Check one column for missing values.</td>
+</tr>
+<tr>
+<td>Completeness</td>
+<td><code>expect_columns_values_to_not_be_null(columns)</code></td>
+<td>Require every specified column to be present in a row.</td>
+</tr>
+<tr>
+<td>Uniqueness</td>
+<td><code>expect_column_values_to_be_unique(column)</code></td>
+<td>Check non-missing values for duplicates.</td>
+</tr>
+<tr>
+<td>Uniqueness</td>
+<td><code>expect_columns_values_to_be_unique(columns)</code></td>
+<td>Check uniqueness of value combinations.</td>
+</tr>
+<tr>
+<td>Validity</td>
+<td><code>expect_column_values_to_be_in_set(column, allowed_values)</code></td>
+<td>Check membership in allowed values.</td>
+</tr>
+<tr>
+<td>Validity</td>
+<td><code>expect_column_values_to_match_regex(column, pattern)</code></td>
+<td>Apply Python regex matching.</td>
+</tr>
+<tr>
+<td>Validity</td>
+<td><code>expect_column_values_to_be_in_range(column, min_val, max_val)</code></td>
+<td>Check an inclusive numeric range.</td>
+</tr>
+<tr>
+<td>Validity</td>
+<td><code>expect_column_values_to_be_in_date_range(column, min_date, max_date)</code></td>
+<td>Check an inclusive timestamp range.</td>
+</tr>
+<tr>
+<td>Validity</td>
+<td><code>expect_columns_values_to_be_in_sets(columns, allowed_values)</code></td>
+<td>Check configured allowed sets across columns.</td>
+</tr>
+<tr>
+<td>Validity</td>
+<td><code>expect_columns_values_to_match_patterns(columns, patterns_dict)</code></td>
+<td>Check configured patterns across columns.</td>
+</tr>
+<tr>
+<td>Validity</td>
+<td><code>expect_columns_values_to_be_in_ranges(columns, ranges_dict)</code></td>
+<td>Check configured ranges across columns.</td>
+</tr>
+<tr>
+<td>Timeliness</td>
+<td><code>expect_column_values_to_be_recent(column, max_age_days, reference_date=None)</code></td>
+<td>Reject dates older than a cutoff.</td>
+</tr>
+<tr>
+<td>Accuracy</td>
+<td><code>expect_column_values_to_match_reference(column, reference_series_or_set)</code></td>
+<td>Check membership in reference values.</td>
+</tr>
+<tr>
+<td>Consistency</td>
+<td><code>analyze_column_similarity_levenshtein(column1, column2, similarity_threshold=0.8)</code></td>
+<td>Analyze normalized edit-distance similarity.</td>
+</tr>
+</tbody>
+</table>
+<p>Each check appends a result to <code>checker.results</code>. Repeated execution<br />
+accumulates results rather than replacing them.</p>
+<h3>Missing Values and Denominators</h3>
+<p>Floating-point NaN is normalized to null before checks.</p>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Missing-value behavior and denominator</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Single-column not-null</td>
+<td>All rows count; missing values fail.</td>
+</tr>
+<tr>
+<td>Single-column unique</td>
+<td>Missing values are excluded. Every occurrence of a duplicated non-null value fails.</td>
+</tr>
+<tr>
+<td>Multi-column unique</td>
+<td>All rows count, including combinations containing nulls. Every occurrence of a repeated combination fails.</td>
+</tr>
+<tr>
+<td>Allowed set</td>
+<td>All rows count. A local allowed collection can explicitly include missing values using <code>None</code> or NaN.</td>
+</tr>
+<tr>
+<td>Single-column regex</td>
+<td>Nulls, empty strings, and whitespace-only values are excluded. No eligible values produces <code>success_rate=None</code>.</td>
+</tr>
+<tr>
+<td>Multi-column patterns</td>
+<td>All rows count. Nulls fail configured patterns; blank strings are evaluated normally.</td>
+</tr>
+<tr>
+<td>Numeric range</td>
+<td>All rows count; missing values fail.</td>
+</tr>
+<tr>
+<td>Date range</td>
+<td>Missing and unparseable dates are excluded. No valid dates produces a zero success rate.</td>
+</tr>
+<tr>
+<td>Recency</td>
+<td>All rows count; missing and unparseable dates fail.</td>
+</tr>
+</tbody>
+</table>
+<p>For multi-column set, pattern, and range checks, a row must satisfy every<br />
+configured condition. Columns omitted from the configuration impose no<br />
+additional condition.</p>
+<h3>Dates and Timezones</h3>
+<p>Date checks use Spark timestamp parsing rather than pandas date inference.<br />
+Invalid inputs become null.</p>
+<p>Bounds and explicit reference dates accept strings, <code>datetime.date</code>, or<br />
+<code>datetime.datetime</code> values.</p>
+<p>Use a consistent <code>spark.sql.session.timeZone</code>, such as UTC.</p>
+<p>A date-only upper bound represents midnight, not the end of that day.<br />
+For timestamp columns, supply an explicit timestamp upper bound when<br />
+necessary.</p>
+<p>Recency is a lower-bound check:</p>
+<pre><code class="language-text">value &gt;= reference_date - max_age_days
+</code></pre>
+<p>Future dates pass. With <code>reference_date=None</code>, the check uses the current<br />
+UTC time captured when the check is called.</p>
+<h3>Reference Values</h3>
+<p>The legacy parameter name <code>reference_series_or_set</code> is retained for<br />
+keyword-call compatibility. Supported inputs are:</p>
+<ul>
+<li>Local iterables such as lists, tuples, or sets.</li>
+<li>A single-column Spark DataFrame.</li>
+</ul>
+<p>For large references, pass a Spark DataFrame:</p>
+<pre><code class="language-python">reference_ids = spark.createDataFrame(
+    [(1,), (2,), (3,), (3,), (None,)],
+    schema=&quot;allowed_id long&quot;,
+)
+
+checker.expect_column_values_to_match_reference(
+    &quot;id&quot;,
+    reference_ids,
+)
+</code></pre>
+<p>Spark reference DataFrames are deduplicated, and missing reference values<br />
+are excluded. Matching uses a semi join so duplicate reference rows do not<br />
+multiply dataset rows.</p>
+<p>Pandas Series are not an explicitly supported input.</p>
+<h3>Running Expectations from JSON Configuration</h3>
+<p><code>run_rules_from_json()</code> accepts a Python dictionary mapping method names<br />
+to lists of parameter dictionaries:</p>
+<pre><code class="language-python">rules = {
+    &quot;expect_column_values_to_not_be_null&quot;: [
+        {&quot;column&quot;: &quot;id&quot;},
+    ],
+    &quot;expect_column_values_to_be_unique&quot;: [
+        {&quot;column&quot;: &quot;id&quot;},
+    ],
+    &quot;expect_column_values_to_be_in_set&quot;: [
+        {
+            &quot;column&quot;: &quot;status&quot;,
+            &quot;allowed_values&quot;: [&quot;active&quot;, &quot;inactive&quot;, &quot;pending&quot;],
+        },
+    ],
+    &quot;expect_column_values_to_be_in_range&quot;: [
+        {&quot;column&quot;: &quot;score&quot;, &quot;min_val&quot;: 0, &quot;max_val&quot;: 100},
+    ],
+}
+
+checker = DataQualityChecker(df)
+checker.run_rules_from_json(rules)
+</code></pre>
+<p>If starting with serialized JSON, parse it first:</p>
+<pre><code class="language-python">import json
+
+rules = json.loads(json_text)
+checker.run_rules_from_json(rules)
+</code></pre>
+<p>Configuration requirements:</p>
+<ul>
+<li>Each top-level key names a callable checker method.</li>
+<li>Each value should be a list of parameter dictionaries.</li>
+<li>Parameter names must match the selected method.</li>
+<li>Single-column rules usually require <code>column</code>.</li>
+<li>Multi-column rules require <code>columns</code>, not <code>column</code>.</li>
+<li>Multiple configurations can use the same method.</li>
+</ul>
+<p>Unknown methods produce warnings and are skipped. Invalid arguments or<br />
+malformed configuration structures can raise exceptions; this interface<br />
+does not provide full configuration-schema validation.</p>
+<p>Only JSON-compatible parameter values can be stored in JSON text.<br />
+For example, a live Spark reference DataFrame must be supplied through<br />
+Python code rather than serialized JSON.</p>
+<h2>Results and Reporting</h2>
+<h3>Rule Results</h3>
+<p><code>checker.results</code> is a driver-side Python list of dictionaries:</p>
+<pre><code class="language-python">{
+    &quot;column&quot;: &quot;id&quot;,
+    &quot;rule&quot;: &quot;not null&quot;,
+    &quot;success_rate&quot;: 100.0,
+    &quot;details&quot;: {&quot;total&quot;: 5, &quot;passed&quot;: 5, &quot;failed&quot;: 0},
+    &quot;dimension&quot;: &quot;Completeness&quot;,
+}
+</code></pre>
+<p><code>checker.get_results()</code> returns a Spark DataFrame:</p>
+<pre><code class="language-python">results_df = checker.get_results()
+
+results_df.select(
+    &quot;column&quot;,
+    &quot;rule&quot;,
+    &quot;success_rate&quot;,
+    &quot;dimension&quot;,
+).show(truncate=False)
+</code></pre>
+<p>Its schema contains:</p>
+<ul>
+<li><code>column</code>: string.</li>
+<li><code>rule</code>: string.</li>
+<li><code>success_rate</code>: nullable double.</li>
+<li><code>dimension</code>: string.</li>
+<li><code>details</code>: JSON text.</li>
+</ul>
+<p>The method returns an explicit-schema empty DataFrame when no rules have<br />
+run.</p>
+<h3>Comprehensive Reports</h3>
+<pre><code class="language-python">report = checker.get_comprehensive_results(
+    title=&quot;Weekly Quality Report&quot;,
+    dimensions_filter=None,
+)
+</code></pre>
+<p>The returned Python dictionary contains:</p>
+<ul>
+<li><code>metadata</code>.</li>
+<li><code>key_metrics</code>.</li>
+<li><code>overall_data_quality</code>.</li>
+<li><code>critical_data_elements</code>.</li>
+<li><code>other_fields</code>.</li>
+<li><code>column_type_distribution</code>.</li>
+<li><code>rule_execution_summary</code>.</li>
+<li><code>detailed_results</code>.</li>
+</ul>
+<p>Health status labels use these thresholds:</p>
+<table>
+<thead>
+<tr>
+<th>Score</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>90 or higher</td>
+<td>Excellent</td>
+</tr>
+<tr>
+<td>75 to below 90</td>
+<td>Good</td>
+</tr>
+<tr>
+<td>50 to below 75</td>
+<td>Fair</td>
+</tr>
+<tr>
+<td>Below 50</td>
+<td>Poor</td>
+</tr>
+</tbody>
+</table>
+<p>Column-profile quality scores are separate from expectation success rates.<br />
+In particular, profile uniqueness is distinct non-null values divided by<br />
+all rows, not the percentage of rows belonging to singleton values.</p>
+<p>A non-empty <code>critical_columns</code> list overrides automatic critical-column<br />
+selection:</p>
+<pre><code class="language-python">checker = DataQualityChecker(
+    df,
+    dataset_name=&quot;Orders&quot;,
+    critical_columns=[&quot;id&quot;],
+)
+</code></pre>
+<p>Without an explicit list, critical-element selection uses the utility's<br />
+completeness and density conditions.</p>
+<h3>CSV History Exports</h3>
+<pre><code class="language-python">checker.save_comprehensive_results_to_csv(
+    title=&quot;Weekly Quality Report&quot;,
+    csv_filename=&quot;data_quality_history.csv&quot;,
+    include_field_summary=True,
+)
+</code></pre>
+<p>This appends to:</p>
+<pre><code class="language-text">data_quality_history.csv
+data_quality_history_field_details.csv
+</code></pre>
+<p>For field summaries only:</p>
+<pre><code class="language-python">checker.save_field_summary_to_csv(
+    title=&quot;Weekly Quality Report&quot;,
+    csv_filename=&quot;field_summary_history.csv&quot;,
+)
+</code></pre>
+<p>Export behavior:</p>
+<ul>
+<li>Files are written by Python on the Spark driver.</li>
+<li>Paths must be driver-accessible local or mounted filesystem paths.</li>
+<li>URI-style object-storage paths are not directly supported.</li>
+<li>These are single CSV files, not Spark output directories.</li>
+<li>Existing headers must match the export fields.</li>
+<li>Dynamic changes in type-distribution fields can cause a header mismatch.</li>
+<li>Concurrent appends are not coordinated.</li>
+<li>Comprehensive and field-detail writes are not one atomic transaction.</li>
+</ul>
+<p>Use new files or migrate existing headers when the flattened report schema<br />
+changes.</p>
+<h2>Auto-generating validations</h2>
+<p>Generate suggestions without executing them:</p>
+<pre><code class="language-python">checker = DataQualityChecker(df, dataset_name=&quot;My Dataset&quot;)
+
+suggestions = checker.generate_suggestions(
+    columns=[&quot;id&quot;, &quot;status&quot;, &quot;score&quot;],
+)
+
+for suggestion in suggestions:
+    print(
+        suggestion[&quot;column&quot;],
+        suggestion[&quot;method&quot;],
+        suggestion[&quot;confidence&quot;],
+        suggestion[&quot;reason&quot;],
+    )
+</code></pre>
+<p>Apply the existing suggestion list:</p>
+<pre><code class="language-python"># Attempt only suggestions with confidence &gt;= 0.8.
+applied_count = checker.apply_suggestions(
+    suggestions,
+    auto_apply=False,
+)
+</code></pre>
+<p>Or generate and apply in one call:</p>
+<pre><code class="language-python">outcome = checker.suggest_and_apply(auto_apply=True)
+
+print(outcome[&quot;applied_count&quot;])
+print(outcome[&quot;applied_suggestions&quot;])
+</code></pre>
+<p><code>auto_apply=True</code> attempts all suggestions. <code>auto_apply=False</code> still<br />
+applies suggestions with confidence of at least 0.8.</p>
+<p>Execution failures are printed as warnings. The applied count and<br />
+<code>applied_suggestions</code> track successful method executions, not necessarily<br />
+rules whose data-quality success rate is 100%.</p>
+<h3>Suggestion Options</h3>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>null_rate_threshold</code></td>
+<td><code>0.05</code></td>
+<td>Suggest not-null when the inferred null rate is strictly below this threshold.</td>
+</tr>
+<tr>
+<td><code>uniqueness_threshold</code></td>
+<td><code>0.95</code></td>
+<td>Suggest unique when distinct non-null values divided by all rows is at least this threshold.</td>
+</tr>
+<tr>
+<td><code>categorical_max_distinct</code></td>
+<td><code>20</code></td>
+<td>Maximum string cardinality for an allowed-set suggestion.</td>
+</tr>
+<tr>
+<td><code>categorical_coverage_threshold</code></td>
+<td><code>0.8</code></td>
+<td>Minimum coverage of selected categorical values.</td>
+</tr>
+<tr>
+<td><code>use_percentiles_for_ranges</code></td>
+<td><code>False</code></td>
+<td>Use exact 1st/99th percentiles instead of min/max for numeric bounds.</td>
+</tr>
+<tr>
+<td><code>range_padding_factor</code></td>
+<td><code>0.1</code></td>
+<td>Padding added to each side of an inferred numeric range.</td>
+</tr>
+<tr>
+<td><code>pattern_detection_enabled</code></td>
+<td><code>True</code></td>
+<td>Enable common-pattern inference.</td>
+</tr>
+<tr>
+<td><code>pattern_match_threshold</code></td>
+<td><code>0.8</code></td>
+<td>Minimum match fraction in the non-null pattern sample.</td>
+</tr>
+<tr>
+<td><code>min_samples_for_suggestion</code></td>
+<td><code>3</code></td>
+<td>Minimum non-null row count before suggesting rules for a column.</td>
+</tr>
+<tr>
+<td><code>timeliness_max_age_days</code></td>
+<td><code>365</code></td>
+<td>Recency window used in inferred timeliness checks.</td>
+</tr>
+</tbody>
+</table>
+<p>Completeness and uniqueness thresholds use the utility-equivalent<br />
+percentages rounded to one decimal place.</p>
+<pre><code class="language-python">suggestions = checker.generate_suggestions(
+    options={
+        &quot;null_rate_threshold&quot;: 0.1,
+        &quot;uniqueness_threshold&quot;: 0.98,
+        &quot;pattern_detection_enabled&quot;: True,
+    }
+)
+</code></pre>
+<h3>What Gets Suggested</h3>
+<ul>
+<li>Low null rates: not-null checks.</li>
+<li>High distinct-value ratios: uniqueness checks.</li>
+<li>Low-cardinality strings: allowed-set checks.</li>
+<li>Numeric columns: padded numeric ranges.</li>
+<li>Date/timestamp columns: observed date ranges.</li>
+<li>Email, UUID, phone, or custom-ID patterns: regex checks.</li>
+<li>Recently observed date/timestamp values: recency checks.</li>
+</ul>
+<p>Date-like strings are treated as strings unless parsed into a date or<br />
+timestamp column first.</p>
+<p>For categorical suggestions, the implementation selects all distinct<br />
+values only when cardinality is below the configured limit. Their coverage<br />
+is therefore normally 100% of non-null rows; this is not a high-cardinality<br />
+top-category inference feature.</p>
+<p>Pattern inference collects up to 1,000 non-null values per string column.<br />
+Custom-ID inference uses at most 100 of those values. Unordered samples<br />
+may vary across executions.</p>
+<p>Numeric bounds are converted to Python floats, which can lose precision<br />
+for very large integers or high-precision decimals.</p>
+<p>Suggestions describe observed data, not a business contract. Review them<br />
+before making them production requirements.</p>
+<h3>Converting Suggestions to Rules</h3>
+<pre><code class="language-python">from data_quality.suggestion import suggestions_to_json
+
+suggestions = checker.generate_suggestions()
+rules = suggestions_to_json(suggestions)
+
+new_checker = DataQualityChecker(df)
+new_checker.run_rules_from_json(rules)
+</code></pre>
+<p><code>suggestions_to_json()</code> returns a dictionary, not a JSON string.</p>
+<p>It does not apply confidence filtering. Running its output directly<br />
+executes all included suggestions.</p>
+<h2>Similarity Analysis</h2>
+<pre><code class="language-python">analysis = checker.analyze_column_similarity_levenshtein(
+    &quot;name&quot;,
+    &quot;reference_name&quot;,
+    similarity_threshold=0.8,
+)
+</code></pre>
+<p>The referenced columns must exist in the dataset.</p>
+<p>Similarity is:</p>
+<pre><code class="language-text">1 - levenshtein_distance / max(length(value1), length(value2))
+</code></pre>
+<p>Two empty strings have similarity 1.0. Nulls and floating-point NaN become<br />
+empty strings.</p>
+<p>Other values use Spark string casting, which can format some types<br />
+differently from pandas.</p>
+<p>The analysis includes:</p>
+<ul>
+<li>Total and similar-pair counts.</li>
+<li>Exact-match and threshold-band counts.</li>
+<li>Similarity and distance statistics.</li>
+<li>Population standard deviation of similarity.</li>
+<li>Fixed similarity-distribution buckets.</li>
+<li>A distributed detailed-comparison DataFrame.</li>
+</ul>
+<h3>Summary and Drill-Down</h3>
+<pre><code class="language-python">summary_df = checker.get_similarity_summary_table()
+
+details_df = checker.get_detailed_similarity_comparisons(
+    &quot;name&quot;,
+    &quot;reference_name&quot;,
+    min_similarity=0.0,
+    max_similarity=0.8,
+)
+
+summary_df.show(truncate=False)
+details_df.show(truncate=False)
+</code></pre>
+<p>The detail band is inclusive. Filtering uses the original ratio; returned<br />
+ratios are then rounded to three decimals.</p>
+<p>The summary helper's <code>similarity_threshold</code> parameter is retained for<br />
+compatibility. It does not recompute metrics: each summary row reports the<br />
+threshold used in its stored analysis.</p>
+<p>If the same pair has been analyzed multiple times, the detail helper<br />
+returns the first matching analysis.</p>
+<p>Detailed comparisons remain lazy Spark DataFrames. Their generated<br />
+<code>row_index</code> values are not stable business identifiers.</p>
+<p>Reports and JSON-text result details replace live DataFrames with<br />
+descriptive metadata. The original checker results retain the DataFrame<br />
+for drill-down.</p>
+<h2>Comparing Two Datasets</h2>
+<p>Reconciliation assesses distinct-key overlap and joined-field agreement.</p>
+<h3>Reconciliation on a Key</h3>
+<pre><code class="language-python">from data_quality import reconcile_on_key, DataQualityChecker
+
+df_left = (
+    spark.read
+    .option(&quot;header&quot;, True)
+    .schema(&quot;order_id string, amount double&quot;)
+    .csv(&quot;warehouse_orders.csv&quot;)
+)
+
+df_right = (
+    spark.read
+    .option(&quot;header&quot;, True)
+    .schema(&quot;order_id string, amount double&quot;)
+    .csv(&quot;source_orders.csv&quot;)
+)
+
+results = []
+
+summary = reconcile_on_key(
+    df_left,
+    df_right,
+    key_column=&quot;order_id&quot;,
+    results=results,
+    columns_to_compare=[&quot;amount&quot;],
+    right_name=&quot;source&quot;,
+    include_similarity=True,
+    similarity_threshold=0.9,
+)
+
+checker = DataQualityChecker(
+    df_left,
+    dataset_name=&quot;Warehouse&quot;,
+)
+checker.results = results
+
+report = checker.get_comprehensive_results()
+
+print(summary[&quot;join_quality&quot;])
+print(summary[&quot;overall_match_rate&quot;])
+</code></pre>
+<p>Important distinctions:</p>
+<ul>
+<li>Join quality counts distinct keys with no missing key components.</li>
+<li><code>matched_pairs</code> is a distinct-key count, not a joined-row count.</li>
+<li>Reconciliation evaluates inner-joined row pairs.</li>
+<li>Duplicate keys produce many-to-many comparisons.</li>
+<li>Missing keys are excluded from join-quality counts, but field<br />
+  reconciliation uses null-safe key matching.</li>
+<li>If there are no matched complete keys, reconciliation returns early.</li>
+<li>Both missing field values count as an exact match.</li>
+<li>Optional similarity currently runs for every compared field after<br />
+  string conversion, not only schema-defined string columns.</li>
+<li>Requested comparison columns absent from the shared non-key columns<br />
+  are ignored.</li>
+</ul>
+<p>Use known keys for production comparisons.</p>
+<h3>Reconciliation Differences</h3>
+<pre><code class="language-python">from data_quality import get_reconciliation_diffs
+
+diffs = get_reconciliation_diffs(
+    df_left,
+    df_right,
+    key_column=&quot;order_id&quot;,
+    column=&quot;amount&quot;,
+)
+
+diffs.show(truncate=False)
+</code></pre>
+<p>The result is a Spark DataFrame with:</p>
+<ul>
+<li>The single key column, or a composite <code>key</code> string.</li>
+<li><code>value_left</code>.</li>
+<li><code>value_right</code>.</li>
+</ul>
+<p>Composite key strings join components with <code>|</code>; this display format is not<br />
+a collision-proof key encoding.</p>
+<p>The helper compares string-cast values with null-safe equality. This can<br />
+differ from the typed exact comparison used by reconciliation.</p>
+<p>Missing requested columns raise <code>ValueError</code>.</p>
+<h3>Automatic Key Selection</h3>
+<pre><code class="language-python">from data_quality import reconcile_with_auto_key
+
+results = []
+
+summary = reconcile_with_auto_key(
+    df_left,
+    df_right,
+    results,
+    right_name=&quot;source&quot;,
+)
+
+print(summary[&quot;auto_key_column&quot;])
+print(summary[&quot;join_quality&quot;])
+</code></pre>
+<p>Candidate columns must be shared and satisfy uniqueness and null-rate<br />
+thresholds on both sides. The strongest candidate is selected.</p>
+<p>The default uniqueness requirement is 0.9 and the maximum null rate is 0.1.<br />
+A candidate can therefore contain duplicates or missing values; it is not<br />
+a guaranteed primary key.</p>
+<h3>DatasetComparator Facade</h3>
+<pre><code class="language-python">from data_quality import DatasetComparator
+
+comparator = DatasetComparator(
+    df_left,
+    df_right,
+    key_column=&quot;order_id&quot;,
+    name_a=&quot;Warehouse&quot;,
+    name_b=&quot;Source&quot;,
+)
+
+summary = comparator.reconcile(include_similarity=True)
+
+print(summary)
+print(comparator.results)
+</code></pre>
+<p>Repeated reconciliation appends to <code>comparator.results</code>.</p>
+<h3>Run the Same Rules and Compare Reports</h3>
+<pre><code class="language-python">from data_quality import (
+    run_same_rules_on_two_datasets,
+    compare_two_reports,
+)
+
+def my_rules(df, results):
+    checker = DataQualityChecker(df)
+    checker.results = results
+    checker.expect_column_values_to_not_be_null(&quot;id&quot;)
+    checker.expect_column_values_to_be_unique(&quot;id&quot;)
+
+report_a, report_b = run_same_rules_on_two_datasets(
+    df_a,
+    df_b,
+    my_rules,
+    dataset_name_a=&quot;A&quot;,
+    dataset_name_b=&quot;B&quot;,
+)
+
+difference = compare_two_reports(report_a, report_b)
+
+print(difference[&quot;overall_health_score_a&quot;])
+print(difference[&quot;overall_health_score_b&quot;])
+print(difference[&quot;delta&quot;])
+print(difference[&quot;per_dimension_diffs&quot;])
+print(difference[&quot;per_rule_diffs&quot;])
+</code></pre>
+<p>Numeric deltas are B minus A.</p>
+<p>Per-rule matching uses <code>(column, rule)</code> as its key. Repeated entries with<br />
+the same key are collapsed to the last entry for report comparison.<br />
+This helper does not align separate execution histories.</p>
+<h3>Compare Shared Columns Only</h3>
+<pre><code class="language-python">shared_columns = sorted(set(df_a.columns) &amp; set(df_b.columns))
+
+def shared_rules(df, results):
+    checker = DataQualityChecker(df)
+    checker.results = results
+
+    if &quot;id&quot; in shared_columns:
+        checker.expect_column_values_to_not_be_null(&quot;id&quot;)
+        checker.expect_column_values_to_be_unique(&quot;id&quot;)
+
+    if &quot;status&quot; in shared_columns:
+        checker.expect_column_values_to_not_be_null(&quot;status&quot;)
+
+report_a, report_b = run_same_rules_on_two_datasets(
+    df_a.select(*shared_columns),
+    df_b.select(*shared_columns),
+    shared_rules,
+)
+
+difference = compare_two_reports(report_a, report_b)
+</code></pre>
+<p>Using identical rules on shared columns makes the rule-score comparison<br />
+easier to interpret. It does not prove record-level agreement.</p>
+<h2>Pipeline integration</h2>
+<p>Compare a current dataset to a baseline and evaluate schema, volume,<br />
+staleness, and absolute health thresholds.</p>
+<p>Your orchestration layer decides whether to alert, stop ingestion, or<br />
+continue. These helpers return decisions and details; they do not send<br />
+alerts or terminate jobs.</p>
+<p>This section is also used by <code>get_pipeline_markdown()</code> and<br />
+<code>get_pipeline_html()</code>.</p>
+<h3>Core Helpers</h3>
+<table>
+<thead>
+<tr>
+<th>Helper</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>compare_schema(df_baseline, df_current, check_dtypes=False)</code></td>
+<td>Return added/removed columns and optional Spark type changes.</td>
+</tr>
+<tr>
+<td><code>compare_volume(df_baseline, df_current, date_column=None)</code></td>
+<td>Return row counts, percent change, and optional latest-timestamp comparison.</td>
+</tr>
+<tr>
+<td><code>detect_identical_or_stale(df_baseline, df_current, key_column=None, tolerance_pct=0.0)</code></td>
+<td>Detect possible staleness using equal row counts and optional distinct-key overlap.</td>
+</tr>
+<tr>
+<td><code>load_dataframe(source, spark=None, **read_csv_kwargs)</code></td>
+<td>Pass through a Spark DataFrame or load a CSV path using Spark.</td>
+</tr>
+<tr>
+<td><code>compare_snapshots(...)</code></td>
+<td>Run schema/volume/stale checks, execute the same rules, compare reports, and apply thresholds.</td>
+</tr>
+<tr>
+<td><code>compare_snapshots_multi(...)</code></td>
+<td>Compare consecutive snapshots or compare each snapshot against the first.</td>
+</tr>
+</tbody>
+</table>
+<p>Schema comparison reports Spark data types. It does not compare top-level<br />
+field metadata or nullability as separate schema-change categories.</p>
+<h3>Typical Pipeline Call</h3>
+<pre><code class="language-python">from data_quality import compare_snapshots
+from data_quality import expectations as exp
+
+def pipeline_rules(df, results):
+    exp.expect_column_values_to_not_be_null(df, results, &quot;id&quot;)
+    exp.expect_column_values_to_be_unique(df, results, &quot;id&quot;)
+
+result = compare_snapshots(
+    df_baseline,
+    df_current,
+    pipeline_rules,
+    min_overall_health=80,
+    min_per_dimension={&quot;Completeness&quot;: 95},
+    fail_on_volume_drop_pct=-25,
+    fail_on_schema_change=True,
+    schema_check_dtypes=True,
+    date_column=&quot;updated_at&quot;,
+    warn_on_stale=True,
+    stale_key_column=&quot;id&quot;,
+)
+
+if not result[&quot;passed&quot;]:
+    print(result[&quot;warnings&quot;])
+</code></pre>
+<p>Thresholds constrain current scores, not the size of the decline from<br />
+baseline. Baseline-to-current score deltas are available in <code>comparison</code><br />
+but do not independently cause failure.</p>
+<h3>CSV Inputs</h3>
+<pre><code class="language-python">result = compare_snapshots(
+    &quot;baseline.csv&quot;,
+    &quot;current.csv&quot;,
+    pipeline_rules,
+    spark=spark,
+    read_csv_kwargs={
+        &quot;header&quot;: True,
+        &quot;schema&quot;: &quot;id long, updated_at timestamp&quot;,
+    },
+    date_column=&quot;updated_at&quot;,
+    warn_on_stale=False,
+)
+</code></pre>
+<p><code>load_dataframe()</code>:</p>
+<ul>
+<li>Returns an existing Spark DataFrame unchanged.</li>
+<li>Uses an explicit session, an input DataFrame's session where available<br />
+  through the comparison wrapper, or an active session.</li>
+<li>Does not create a session automatically.</li>
+<li>Defaults to <code>header=True</code> and <code>inferSchema=True</code>.</li>
+<li>Uses Spark CSV options, not pandas arguments.</li>
+<li>Passes string paths and URIs directly to Spark.</li>
+</ul>
+<p>Dataset input paths must be readable by Spark. This differs from report<br />
+CSV exports, which use driver-local Python file operations.</p>
+<h3>Volume and No-New-Data Semantics</h3>
+<p>Percent change is:</p>
+<pre><code class="language-text">(current rows - baseline rows) / baseline rows * 100
+</code></pre>
+<p>When baseline has zero rows, the implementation returns <code>0.0</code> rather than<br />
+an infinite or undefined percentage.</p>
+<p>With a date column present on both sides:</p>
+<ul>
+<li>Invalid or missing timestamps are ignored when computing the maximum.</li>
+<li>No valid current timestamp produces <code>no_new_data=True</code>.</li>
+<li>No valid baseline timestamp with a valid current timestamp produces<br />
+<code>False</code>.</li>
+<li>Otherwise, current maximum &lt;= baseline maximum produces <code>True</code>.</li>
+</ul>
+<p>Without a usable date column on both sides, <code>no_new_data</code> is <code>None</code>.</p>
+<p>This is a latest-timestamp heuristic, not proof that new rows did or did<br />
+not arrive.</p>
+<h3>Stale-Data Semantics</h3>
+<p>Stale detection first requires equal dataset row counts.</p>
+<p>With keys, it computes:</p>
+<pre><code class="language-text">distinct complete key intersection / distinct complete key union * 100
+</code></pre>
+<p>An overlap of at least <code>100 - tolerance_pct</code> produces an <code>identical</code> flag<br />
+and a stale warning.</p>
+<p>Without keys, equal row counts produce a possible-staleness warning.</p>
+<p>If neither side has complete keys, a warning is produced without setting<br />
+<code>identical=True</code>.</p>
+<p>The <code>identical</code> flag does not establish full-row equality.</p>
+<p><code>compare_snapshots()</code> uses zero stale-key tolerance. To use another<br />
+tolerance, call <code>detect_identical_or_stale()</code> directly.</p>
+<h3>Threshold Behavior</h3>
+<ul>
+<li>Added/removed columns fail only when <code>fail_on_schema_change=True</code>.</li>
+<li>Type changes are reported when <code>schema_check_dtypes=True</code>, but remain<br />
+  warnings even when <code>fail_on_schema_change=True</code>.</li>
+<li><code>no_new_data=True</code> fails the comparison.</li>
+<li>Volume change strictly below <code>fail_on_volume_drop_pct</code> fails.</li>
+<li>Overall health strictly below <code>min_overall_health</code> fails.</li>
+<li>Present dimension scores below their configured minimum fail.</li>
+<li>Missing dimension scores are skipped, not treated as automatic failures.</li>
+<li>Stale warnings alone do not fail the comparison.</li>
+<li>Report dictionaries containing errors fail the comparison.</li>
+<li>Unexpected exceptions from readers, rules, or Spark operations can<br />
+  propagate rather than becoming a returned warning.</li>
+</ul>
+<h3>Default Thresholds</h3>
+<pre><code class="language-python">from data_quality import DEFAULT_THRESHOLDS
+
+print(DEFAULT_THRESHOLDS)
+</code></pre>
+<p>Current defaults:</p>
+<pre><code class="language-python">{
+    &quot;min_overall_health&quot;: 80,
+    &quot;fail_on_volume_drop_pct&quot;: -25,
+}
+</code></pre>
+<p>Enable them with:</p>
+<pre><code class="language-python">result = compare_snapshots(
+    df_baseline,
+    df_current,
+    pipeline_rules,
+    use_default_thresholds=True,
+)
+</code></pre>
+<p>Defaults only fill arguments that are <code>None</code>. Explicit values are not<br />
+overridden.</p>
+<h3>Multiple Snapshots</h3>
+<pre><code class="language-python">from data_quality import compare_snapshots_multi
+
+result = compare_snapshots_multi(
+    [df_week1, df_week2, df_week3],
+    pipeline_rules,
+    mode=&quot;consecutive&quot;,
+    use_default_thresholds=True,
+    warn_on_stale=False,
+)
+</code></pre>
+<p>Modes:</p>
+<ul>
+<li><code>consecutive</code>: <code>(s0, s1)</code>, <code>(s1, s2)</code>, ...</li>
+<li><code>baseline</code>: <code>(s0, s1)</code>, <code>(s0, s2)</code>, ...</li>
+</ul>
+<p>List order determines chronology; the helper does not sort snapshots.</p>
+<p>Paths are supported with <code>spark=spark</code> and <code>read_csv_kwargs</code>.</p>
+<p>Results contain one entry per pair, annotated with:</p>
+<ul>
+<li><code>baseline_index</code>.</li>
+<li><code>current_index</code>.</li>
+<li><code>baseline_label</code>.</li>
+<li><code>current_label</code>.</li>
+</ul>
+<p>The top-level <code>passed</code> is true only when every pair passes. Warnings are<br />
+prefixed with the corresponding snapshot labels.</p>
+<p>With fewer than two snapshots, the result contains no pairs and<br />
+<code>passed=True</code>.</p>
+<h3>Pipeline Result Dictionary</h3>
+<pre><code class="language-python">{
+    &quot;passed&quot;: True,
+    &quot;warnings&quot;: [],
+    &quot;schema_changes&quot;: {
+        &quot;added&quot;: [],
+        &quot;removed&quot;: [],
+        &quot;type_changes&quot;: [],
+    },
+    &quot;volume&quot;: {
+        &quot;row_count_baseline&quot;: 100,
+        &quot;row_count_current&quot;: 110,
+        &quot;pct_change&quot;: 10.0,
+        &quot;no_new_data&quot;: None,
+    },
+    &quot;stale&quot;: {},
+    &quot;comparison&quot;: {
+        # Overall, per-dimension, and per-rule comparisons.
+    },
+    &quot;below_threshold&quot;: {
+        &quot;overall&quot;: False,
+        &quot;dimensions&quot;: [],
+    },
+}
+</code></pre>
+<p>Examples of these scenarios are available in<br />
+<a href="../examples.py"><code>examples.py</code></a>, Sections 7–10.</p>
+<p>The temporary CSV examples use driver-local files and are intended for<br />
+local Spark execution. Remote clusters require accessible shared storage.</p>
+<h2>Test Suite</h2>
+<p>Tests live in <code>tests/</code> and use pytest with a shared local Spark fixture.</p>
+<p>From the project root:</p>
+<pre><code class="language-bash">pip install -e .
+pip install pytest
+python -m pytest tests/ -v
+</code></pre>
+<p>Install PySpark separately if it is not declared by the project.</p>
+<p>Use a development extra only if your packaging configuration actually<br />
+defines one:</p>
+<pre><code class="language-bash">pip install -e &quot;.[dev]&quot;
+</code></pre>
+<p>Useful selections:</p>
+<pre><code class="language-bash"># Exclude end-to-end tests.
+python -m pytest tests/ -v -m &quot;not e2e&quot;
+
+# Only end-to-end tests.
+python -m pytest tests/ -v -m e2e
+
+# One test module.
+python -m pytest tests/test_expectations.py -v
+</code></pre>
+<p>Register <code>e2e</code> in your existing pytest configuration if necessary.</p>
+<p>Use discoverable filenames such as <code>test_suggestion.py</code>, not<br />
+<code>test-suggestion.py</code>.</p>
+<h3>Test Coverage</h3>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Focus</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>test_utils.py</code></td>
+<td>Normalization, Python Levenshtein, Spark classification, quality scoring, and critical-element detection.</td>
+</tr>
+<tr>
+<td><code>test_expectations.py</code></td>
+<td>Single/multi-column checks, null handling, regex exclusions, reference inputs, and empty datasets.</td>
+</tr>
+<tr>
+<td><code>test_similarity.py</code></td>
+<td>Similarity metrics, distributed detail tables, filtering, and empty outputs.</td>
+</tr>
+<tr>
+<td><code>test_reporting.py</code></td>
+<td>Report structure, scoring, profiling, flattening, serialization, and CSV exports.</td>
+</tr>
+<tr>
+<td><code>test_checker.py</code></td>
+<td>Facade state, delegation, JSON rules, suggestions, and integrated report flows.</td>
+</tr>
+<tr>
+<td><code>test_suggestion.py</code></td>
+<td>Suggestion thresholds, patterns, ranges, JSON conversion, and edge cases.</td>
+</tr>
+<tr>
+<td><code>test_comparison.py</code></td>
+<td>Key reconciliation, differences, duplicate/null behavior, and report comparison.</td>
+</tr>
+<tr>
+<td><code>test_pipeline.py</code></td>
+<td>Schema, volume, stale detection, paths, defaults, and multi-snapshot comparisons.</td>
+</tr>
+<tr>
+<td><code>test_e2e.py</code></td>
+<td>Complete workflows including driver-local CSV output; marked <code>@pytest.mark.e2e</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>The session-scoped fixture uses local Spark, UTC, and reduced shuffle<br />
+partitions. It stops its session after the run.</p>
+<p>The converted tests must be executed in your environment; documentation<br />
+does not establish that the suite has passed.</p>
+<h2>Modularization and Migration Notes</h2>
+<p>The package retains the main facade and helper names, but this migration<br />
+is not a drop-in replacement for every pandas behavior.</p>
+<table>
+<thead>
+<tr>
+<th>Module</th>
+<th>Responsibility</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>utils.py</code></td>
+<td>Local helpers and single-column Spark profiling utilities.</td>
+</tr>
+<tr>
+<td><code>expectations.py</code></td>
+<td>Validation functions accepting <code>(df, results, ...)</code>.</td>
+</tr>
+<tr>
+<td><code>similarity.py</code></td>
+<td>Native Spark Levenshtein analysis and distributed detail helpers.</td>
+</tr>
+<tr>
+<td><code>reporting.py</code></td>
+<td>Report dictionaries, flattening, and driver-local CSV history.</td>
+</tr>
+<tr>
+<td><code>checker.py</code></td>
+<td>Stateful facade and JSON/suggestion orchestration.</td>
+</tr>
+<tr>
+<td><code>suggestion.py</code></td>
+<td>Spark profiling and bounded-sample validation inference.</td>
+</tr>
+<tr>
+<td><code>comparison.py</code></td>
+<td>Reconciliation, key suggestions, differences, and report comparison.</td>
+</tr>
+<tr>
+<td><code>pipeline.py</code></td>
+<td>Snapshot loading, diagnostics, thresholds, and multi-snapshot orchestration.</td>
+</tr>
+</tbody>
+</table>
+<p>Important migration boundaries:</p>
+<ul>
+<li>Input and returned dataset tables are Spark DataFrames.</li>
+<li>Profiling utilities accept single-column Spark DataFrames, not Series.</li>
+<li>Detailed similarity rows remain distributed.</li>
+<li><code>get_results().details</code> contains JSON text.</li>
+<li>Reports replace live DataFrames with metadata through<br />
+<code>report_safe_value()</code>.</li>
+<li>Dates follow Spark parsing and timezone rules.</li>
+<li>Text heuristics use bounded, unordered samples.</li>
+<li>Report-history exports remain single driver-local files.</li>
+<li>Exact numeric percentiles and repeated profiling can trigger substantial<br />
+  Spark work.</li>
+<li>The library does not automatically cache datasets or coordinate concurrent<br />
+  report-file writes.</li>
+</ul>
+<p>See <a href="ARCHITECTURE.md">Architecture</a> for dependency and execution details.</p>
+  </div>
+  
+</body>
+</html>
